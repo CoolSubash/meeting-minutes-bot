@@ -14,3 +14,4 @@ deployment_logs.zip
 submission/
 docs/*
 !docs/system-design.md
+minutes_bot/build.json

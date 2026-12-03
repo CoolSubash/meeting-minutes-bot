@@ -189,6 +189,7 @@
     *,*::before { animation-duration:0s !important; transition:none !important; scroll-behavior:auto !important; }
     #status.busy::before { border-top-color:var(--line-strong); }
   }
+.build-footer{margin:24px 0 8px;text-align:center;font-size:.8rem;color:#6b7280}
 </style>
 </head>
 <body>
@@ -318,6 +319,7 @@
       <p id="history-empty" hidden>Your saved meetings will appear here.</p>
     </aside>
   </main>
+  <footer id="build-footer" class="build-footer" hidden></footer>
 </div>
 
 <script>
@@ -612,6 +614,14 @@ async function loadHistory() {
     setStatus(error.message, "error");
   }
 }
+
+/* Build footer: shows which commit GitHub Actions deployed */
+fetch("/version").then(r => r.json()).then(info => {
+  if (info.source !== "github-actions") return;
+  const when = info.deployed_at ? new Date(info.deployed_at).toLocaleString() : "";
+  $("build-footer").textContent = `Deployed by GitHub Actions · commit ${info.commit}${when ? " · " + when : ""}`;
+  $("build-footer").hidden = false;
+}).catch(() => {});
 
 /* Start */
 setAuthMode("signin");
