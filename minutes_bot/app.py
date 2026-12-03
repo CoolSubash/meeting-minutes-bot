@@ -21,6 +21,7 @@ from opentelemetry import trace
 from werkzeug.exceptions import HTTPException, RequestEntityTooLarge
 
 from .auth import auth_bp, current_user_id
+from .build_info import build_info
 from .errors import PipelineError
 from .exports import dated_items, to_ics, to_markdown
 from .language_service import analyze_text
@@ -265,6 +266,11 @@ def delete_meeting(meeting_id: str):
     if not get_store().delete(meeting_id):
         raise PipelineError("Meeting not found.", 404)
     return jsonify({"deleted": True, "meeting_id": meeting_id})
+
+
+@app.get("/version")
+def version():
+    return jsonify(build_info())
 
 
 @app.get("/telemetry-summary")

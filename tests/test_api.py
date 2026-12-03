@@ -136,3 +136,25 @@ def test_ics_format_is_escaped_and_folded():
 def test_markdown_handles_empty_minutes():
     text = to_markdown({"title": "Sync", "meeting_date": "2026-11-18", "transcript": "Hello."})
     assert "No decisions recorded." in text and "No action items recorded." in text
+
+
+def test_version_without_build_file(client, monkeypatch, tmp_path):
+    from minutes_bot import build_info as module
+
+    monkeypatch.setattr(module, "BUILD_FILE", tmp_path / "missing.json")
+    module.build_info.cache_clear()
+    assert client.get("/version").get_json()["source"] == "manual"
+    module.build_info.cache_clear()
+
+
+def test_version_reads_build_file(client, monkeypatch, tmp_path):
+    from minutes_bot import build_info as module
+
+    build = tmp_path / "build.json"
+    build.write_text('{"commit": "abcdef1234567", "deployed_at": "2026-12-02T20:00:00Z", "source": "github-actions"}')
+    monkeypatch.setattr(module, "BUILD_FILE", build)
+    module.build_info.cache_clear()
+    info = client.get("/version").get_json()
+    assert info["commit"] == "abcdef1"
+    assert info["source"] == "github-actions"
+    module.build_info.cache_clear()
