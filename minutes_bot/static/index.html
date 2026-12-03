@@ -273,7 +273,31 @@
   .rules li.ok { color:var(--accent-dark); }
   .rules li.ok::before { content:"✓"; color:var(--accent); font-weight:700; }
   .spinner { width:28px; height:28px; border:3px solid var(--line); border-top-color:var(--accent); border-radius:50%; animation:spin .8s linear infinite; }
-  .toast { position:fixed; bottom:20px; left:50%; z-index:50; max-width:calc(100vw - 32px); padding:10px 16px; border-radius:10px; background:var(--ink); color:#fff; font-size:14px; transform:translateX(-50%); box-shadow:var(--shadow); }
+  .toast { position:fixed; bottom:24px; left:50%; z-index:50; display:flex; align-items:center; gap:10px; max-width:calc(100vw - 32px); padding:12px 18px; border-radius:12px; background:var(--ink); color:#fff; font-size:14px; transform:translateX(-50%); box-shadow:0 12px 32px rgba(0,0,0,.25); animation:toast-in .25s ease-out; }
+  .toast svg { flex:none; width:18px; height:18px; color:#8fd3b6; }
+  @keyframes toast-in { from { opacity:0; transform:translate(-50%,12px); } }
+
+  /* Confirmation pop-up (replaces the browser's confirm box) */
+  dialog.confirm { width:min(440px,calc(100vw - 32px)); text-align:center; }
+  dialog.confirm[open] { animation:pop-in .18s ease-out; }
+  dialog.confirm[open]::backdrop { animation:fade-in .18s ease-out; }
+  @keyframes pop-in { from { opacity:0; transform:translateY(8px) scale(.97); } }
+  @keyframes fade-in { from { opacity:0; } }
+  .confirm-body { display:grid; justify-items:center; gap:10px; padding:28px 24px 8px; }
+  .confirm-icon { display:grid; place-items:center; width:56px; height:56px; border-radius:50%; background:var(--bad-soft); color:var(--bad); box-shadow:0 0 0 8px rgba(168,40,31,.06); }
+  .confirm-icon svg { width:26px; height:26px; }
+  .confirm-icon.calm { background:var(--accent-soft); color:var(--accent); box-shadow:0 0 0 8px rgba(15,92,77,.06); }
+  .confirm-body h2 { margin-top:6px; font:500 22px/1.25 var(--serif); }
+  .confirm-text { color:var(--muted); font-size:15px; }
+  .confirm-preview { display:grid; gap:2px; width:100%; margin-top:6px; padding:12px 14px; border:1px solid var(--line); border-radius:10px; background:var(--sunken); text-align:left; }
+  .confirm-preview strong { overflow:hidden; font-size:15px; text-overflow:ellipsis; white-space:nowrap; }
+  .confirm-preview span { color:var(--muted); font-size:13px; }
+  .confirm-actions { display:grid; grid-template-columns:1fr 1fr; gap:10px; padding:20px 24px 24px; }
+  .confirm-actions .btn { min-height:44px; font-size:15px; }
+  .btn-solid-danger { border-color:var(--bad); background:var(--bad); color:#fff; }
+  .btn-solid-danger:hover { border-color:#8a1f18; background:#8a1f18; }
+  .history-item.leaving { opacity:0; transform:translateX(12px); transition:opacity .25s,transform .25s; }
+  @media (max-width:420px) { .confirm-actions { grid-template-columns:1fr; } .confirm-actions .btn-cancel { order:2; } }
   @media (max-width:640px) { .cal-row { grid-template-columns:auto minmax(0,1fr); } .cal-row input[type=date] { grid-column:2; } .mini-stats { grid-template-columns:1fr; } .mini-stats div { border-left:0; border-top:1px solid var(--line); } .mini-stats div:first-child { border-top:0; } }
   .low-word { background:var(--warn-soft); color:var(--warn); border-bottom:2px dotted var(--warn); border-radius:3px; padding:0 2px; cursor:help; }
   .quality-note { margin:14px 0 0; padding:10px 14px; border-radius:8px; background:var(--sunken); color:var(--muted); font-size:14px; }
@@ -591,6 +615,21 @@
   </div>
 </dialog>
 
+<!-- Confirmation pop-up -->
+<dialog id="confirm-dialog" class="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-text">
+  <div class="confirm-body">
+    <span id="confirm-icon" class="confirm-icon" aria-hidden="true"></span>
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-text" class="confirm-text"></p>
+    <div id="confirm-preview" class="confirm-preview" hidden></div>
+    <p id="confirm-error" class="form-error" role="alert" hidden style="width:100%"></p>
+  </div>
+  <div class="confirm-actions">
+    <button id="confirm-cancel" class="btn btn-cancel" type="button"></button>
+    <button id="confirm-ok" class="btn" type="button"></button>
+  </div>
+</dialog>
+
 <div id="toast" class="toast" role="status" hidden></div>
 
 <script>
@@ -648,11 +687,67 @@ function cell(row, value, label, className) {
 }
 function showError(id, message) { $(id).textContent = message; $(id).hidden = !message; }
 let toastTimer;
-function toast(message) {
-  $("toast").textContent = message;
-  $("toast").hidden = false;
+const CHECK_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+function toast(message, { success = false } = {}) {
+  const box = $("toast");
+  box.hidden = true;
+  box.innerHTML = success ? CHECK_ICON : "";
+  box.append(message);
+  void box.offsetWidth;  // restart the slide-in animation
+  box.hidden = false;
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { $("toast").hidden = true; }, 3200);
+  toastTimer = setTimeout(() => { box.hidden = true; }, 3500);
+}
+
+/* A friendly confirmation pop-up. `action` runs while the pop-up shows "working";
+   if it throws, the error appears inside the pop-up and nothing closes. */
+const ICONS = {
+  trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>',
+  devices: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="13" height="10" rx="1.5"/><path d="M7 18h5M17 9h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1v-9a1 1 0 0 1 1-1z"/></svg>',
+};
+function askConfirm({ icon, calm = false, title, text, preview, cancelLabel = "Cancel", confirmLabel, workingLabel, danger = true, action }) {
+  const dialog = $("confirm-dialog"), ok = $("confirm-ok"), cancel = $("confirm-cancel");
+  $("confirm-icon").innerHTML = ICONS[icon] || "";
+  $("confirm-icon").classList.toggle("calm", calm);
+  $("confirm-title").textContent = title;
+  $("confirm-text").textContent = text;
+  $("confirm-preview").replaceChildren(...(preview || []));
+  $("confirm-preview").hidden = !preview;
+  showError("confirm-error", "");
+  cancel.textContent = cancelLabel;
+  ok.textContent = confirmLabel;
+  ok.className = danger ? "btn btn-solid-danger" : "btn btn-primary";
+  ok.disabled = cancel.disabled = false;
+
+  return new Promise(resolve => {
+    let working = false;
+    const finish = result => {
+      ok.onclick = cancel.onclick = dialog.oncancel = dialog.onclick = null;
+      dialog.close();
+      resolve(result);
+    };
+    cancel.onclick = () => finish(false);
+    dialog.oncancel = event => { event.preventDefault(); if (!working) finish(false); };  // Esc key
+    dialog.onclick = event => { if (event.target === dialog && !working) finish(false); }; // click outside
+    ok.onclick = async () => {
+      if (!action) { finish(true); return; }
+      working = true;
+      ok.disabled = cancel.disabled = true;
+      ok.textContent = workingLabel || "Working...";
+      showError("confirm-error", "");
+      try {
+        await action();
+        finish(true);
+      } catch (error) {
+        working = false;
+        ok.disabled = cancel.disabled = false;
+        ok.textContent = "Try again";
+        showError("confirm-error", error.message);
+      }
+    };
+    dialog.showModal();
+    cancel.focus();  // the safe choice is the default
+  });
 }
 async function busy(button, label, work) {
   const original = button.textContent;
@@ -881,9 +976,18 @@ $("password-form").addEventListener("submit", async event => {
   });
 });
 $("signout-all").addEventListener("click", async () => {
-  if (!confirm("Sign out on every device, including this one?")) return;
-  await api("/auth/signout-all", { method: "POST" }).catch(() => {});
-  location.reload();
+  $("account-dialog").close();
+  const done = await askConfirm({
+    icon: "devices",
+    title: "Sign out everywhere?",
+    text: "You'll be signed out on every phone, tablet and computer, including this one. Your meetings stay safe.",
+    cancelLabel: "Stay signed in",
+    confirmLabel: "Sign out everywhere",
+    workingLabel: "Signing out...",
+    action: () => api("/auth/signout-all", { method: "POST" }),
+  });
+  if (done) location.reload();
+  else $("account-dialog").showModal();
 });
 
 /* ---------- new meeting */
@@ -1101,7 +1205,7 @@ $("items-save").addEventListener("click", () => busy($("items-save"), "Saving...
     await saveItems(cleaned);
     editingItems = null;
     renderItems();
-    toast("Action items saved");
+    toast("Action items saved", { success: true });
     loadHistory();
   } catch (error) { toast(error.message); }
 }));
@@ -1127,7 +1231,7 @@ $("rename").addEventListener("click", () => {
       const updated = await sendJson(`/meetings/${encodeURIComponent(current.meeting_id)}`, "PATCH", { title });
       current = { ...current, ...updated, summary_audio: current.summary_audio };
       heading.textContent = current.title;
-      toast("Renamed");
+      toast("Renamed", { success: true });
       loadHistory();
     } catch (error) { toast(error.message); }
   };
@@ -1245,13 +1349,24 @@ async function openMeeting(meetingId) {
   catch (error) { toast(error.message); }
 }
 async function removeMeeting(meeting) {
-  if (!confirm(`Delete "${meeting.title}"? This cannot be undone.`)) return;
-  try {
-    await api(`/meetings/${encodeURIComponent(meeting.meeting_id)}`, { method: "DELETE" });
-    if (current && current.meeting_id === meeting.meeting_id) { current = null; $("results").hidden = true; }
-    toast("Meeting deleted");
-    loadHistory();
-  } catch (error) { toast(error.message); }
+  const details = [formatDate(meeting.meeting_date), plural(meeting.action_item_count, "action item")];
+  if (meeting.has_notes) details.push("has notes");
+  const deleted = await askConfirm({
+    icon: "trash",
+    title: "Delete this meeting?",
+    text: "Its transcript, decisions, action items and notes will be removed for good. This can't be undone.",
+    preview: [element("strong", "", meeting.title), element("span", "", details.join(" · "))],
+    cancelLabel: "Keep meeting",
+    confirmLabel: "Delete meeting",
+    workingLabel: "Deleting...",
+    action: () => api(`/meetings/${encodeURIComponent(meeting.meeting_id)}`, { method: "DELETE" }),
+  });
+  if (!deleted) return;
+  if (current && current.meeting_id === meeting.meeting_id) { current = null; $("results").hidden = true; }
+  const row = document.querySelector(`.history-item[data-id="${CSS.escape(meeting.meeting_id)}"]`);
+  if (row) { row.classList.add("leaving"); await new Promise(done => setTimeout(done, 250)); }
+  toast(`"${meeting.title}" was deleted`, { success: true });
+  loadHistory();
 }
 async function loadHistory() {
   const query = $("search").value.trim();
