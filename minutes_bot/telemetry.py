@@ -12,5 +12,7 @@ def init_telemetry() -> bool:
             "APPLICATIONINSIGHTS_CONNECTION_STRING is not set, so telemetry is off."
         )
         return False
-    configure_azure_monitor(connection_string=connection_string)
+    # Only the app's own loggers are exported, so library noise stays out of the 0.1 GB/day cap.
+    logging.getLogger("minutes_bot").setLevel(logging.INFO)
+    configure_azure_monitor(connection_string=connection_string, logger_name="minutes_bot")
     return True

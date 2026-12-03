@@ -87,6 +87,8 @@ To turn on automatic deployment after the repository is on GitHub:
 | `GET /meetings/{id}/export?format=ics` | Download calendar events |
 | `DELETE /meetings/{id}` | Delete a meeting |
 | `GET /telemetry-summary` | View session health |
+| `GET /stats` | Part H: confidence and retry statistics from the SQLite log (`?scope=mine` for your own) |
+| `GET /version` | Commit and time of the running deploy |
 
 ```bash
 curl -X POST http://localhost:5001/process \
@@ -118,7 +120,32 @@ customMetrics
 | order by name asc
 ```
 
-Create the `low-stt-confidence` alert in the Azure Portal using the Part G7 steps.
+### Part H: confidence-aware retry
+
+Words below **0.70** confidence are flagged and highlighted in the transcript. A transcript below **0.85**
+is sent to Azure Speech again with `en-GB`, and the attempt with the higher confidence is kept. Every
+decision is logged to SQLite (`/home/data/confidence.db` on App Service) and summarized by `GET /stats`.
+
+### Logs, alert and dashboard
+
+`minutes_bot/events.py` writes structured logs (`pipeline.completed`, `pipeline.failed`, `auth.*`,
+`meeting.exported`, `meeting.deleted`) to the `traces` table with their fields in `customDimensions`.
+Users appear only as a short hash; emails and transcript text are never logged.
+
+```bash
+./scripts/monitoring.sh   # action group + low-stt-confidence alert + workbook (idempotent)
+```
+
+- **Alert `low-stt-confidence` (G7):** average `stt_confidence` below 0.80 over 15 minutes, checked every 5 minutes, emails the owner. About $0.10 a month.
+- **Workbook "Meeting Minutes Bot — operations"** (`infra/monitoring-workbook.json`): overview tiles, confidence vs. the 0.80 threshold, Part H retry outcomes, the `/process` SLO (95% within 8 s) with error budget, latency per stage, failures by stage, sign-in activity and recent meetings.
+
+```kusto
+traces
+| where message == "pipeline.completed"
+| extend d = customDimensions
+| project timestamp, meeting = tostring(d.meeting_id), confidence = todouble(d.confidence),
+          retried = tostring(d.retried), action_items = toint(d.action_items), total_ms = todouble(d.total_ms)
+```
 
 ## Cost check
 
