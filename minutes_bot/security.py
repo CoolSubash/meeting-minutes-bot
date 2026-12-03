@@ -22,6 +22,7 @@ LIMITS = {
     "forgot_account": (3, 60 * 60),
     "reset_ip": (10, 60 * 60),
     "process_user": (30, 60 * 60),    # protects the free Speech quota
+    "client_error_ip": (20, 60 * 60),  # browser error reports
 }
 
 

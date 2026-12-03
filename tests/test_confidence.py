@@ -158,3 +158,53 @@ def test_stats_for_my_transcriptions_requires_sign_in(client):
     assert client.get("/stats?scope=mine").status_code == 200
     anonymous = app_module.app.test_client()
     assert anonymous.get("/stats?scope=mine").status_code == 401
+
+
+# ---------------------------------------------------------------- scoring and audio clean-up
+
+def test_empty_trailing_segment_does_not_drag_confidence_down():
+    from minutes_bot.speech_service import _build_result
+    word = {"Word": "go", "Offset": 0, "Duration": 1_000_000, "Confidence": 0.8}
+    segments = [
+        {"text": "We agreed to go.", "best": {"Confidence": 0.78, "Words": [word] * 4}},
+        {"text": "", "best": {"Confidence": 0.0, "Words": []}},  # trailing silence
+    ]
+    assert _build_result(segments)["confidence"] == 0.78
+
+
+def test_confidence_is_weighted_by_words_per_segment():
+    from minutes_bot.speech_service import _build_result
+    word = {"Word": "x", "Offset": 0, "Duration": 1, "Confidence": 0.9}
+    segments = [
+        {"text": "long sentence", "best": {"Confidence": 0.9, "Words": [word] * 9}},
+        {"text": "Hm.", "best": {"Confidence": 0.3, "Words": [word]}},
+    ]
+    assert _build_result(segments)["confidence"] == 0.84  # (0.9*9 + 0.3*1) / 10
+
+
+def test_retry_uses_cleaned_audio_with_the_en_gb_hint():
+    seen = []
+
+    def fake(path, language="en-US"):
+        seen.append((path, language))
+        return stt(0.6 if language == "en-US" else 0.8, language)
+
+    result = confidence.transcribe_with_retry("a.wav", fake, enhance=lambda path: "a-enhanced.wav")
+    assert seen == [("a.wav", "en-US"), ("a-enhanced.wav", "en-GB")]
+    assert result["retry"]["retry_audio"] == "enhanced"
+    assert result["confidence"] == 0.8
+
+
+def test_failed_clean_up_still_retries_on_the_original_audio():
+    seen = []
+
+    def fake(path, language="en-US"):
+        seen.append(path)
+        return stt(0.6, language)
+
+    def broken(path):
+        raise RuntimeError("ffmpeg missing")
+
+    result = confidence.transcribe_with_retry("a.wav", fake, enhance=broken)
+    assert seen == ["a.wav", "a.wav"]
+    assert result["retry"]["retry_audio"] == "original"

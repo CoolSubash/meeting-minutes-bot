@@ -39,7 +39,7 @@
     {
       "type": 1,
       "content": {
-        "json": "# Meeting Minutes Bot \u2014 operations\nPipeline health, transcription quality (Part G/H), the `/process` latency SLO, and sign-in activity. Logs come from `minutes_bot.events` (no emails or transcript text)."
+        "json": "# Meeting Minutes Bot — operations\nPipeline health, transcription quality (Part G/H), the `/process` latency SLO, and sign-in activity. Logs come from `minutes_bot.events` (no emails or transcript text)."
       }
     },
     {
@@ -169,6 +169,76 @@
         "resourceType": "microsoft.insights/components",
         "visualization": "barchart"
       }
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "availabilityResults\n| where name == \"site-up\"\n| summarize uptime_pct = 100.0 * countif(success == 1) / count(), avg_response_ms = avg(duration) by bin(timestamp, 1h)",
+        "size": 0,
+        "title": "Uptime check (site-up, every 15 min)",
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.insights/components",
+        "visualization": "linechart"
+      },
+      "name": "uptime-check"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "traces\n| where message in (\"auth.signin_failed\", \"auth.signin_blocked\", \"auth.reset_requested\", \"auth.password_reset\", \"auth.reset_failed\", \"auth.oauth_failed\", \"auth.signout_all\", \"auth.password_changed\")\n| summarize count() by Event = message\n| order by count_ desc",
+        "size": 0,
+        "title": "Account security events",
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.insights/components",
+        "visualization": "barchart"
+      },
+      "name": "account-security-events"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "traces\n| where message in (\"auth.signin\", \"auth.signup\")\n| summarize count() by Method = tostring(customDimensions.method)",
+        "size": 0,
+        "title": "Sign-ins by method",
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.insights/components",
+        "visualization": "piechart"
+      },
+      "name": "sign-ins-by-method"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "traces\n| where message == \"pipeline.completed\" and tostring(customDimensions.retried) =~ \"true\"\n| extend d = customDimensions\n| project timestamp, first_pass = todouble(d.first_confidence), retry_pass = todouble(d.retry_confidence), final_confidence = todouble(d.confidence), gain = todouble(d.confidence) - todouble(d.first_confidence), retry_audio = tostring(d.retry_audio)\n| order by timestamp desc\n| take 25",
+        "size": 0,
+        "title": "Part H retry: first pass vs. final confidence",
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.insights/components",
+        "visualization": "table"
+      },
+      "name": "part-h-retry-first-pass-vs-final-confidence"
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "traces\n| where message == \"client.error\"\n| extend d = customDimensions\n| project timestamp, error = tostring(d.error), source = tostring(d.source), line = toint(d.line), page = tostring(d.page), user = tostring(d.user)\n| order by timestamp desc\n| take 25",
+        "size": 0,
+        "title": "Browser errors (reported by the page)",
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.insights/components",
+        "visualization": "table"
+      },
+      "name": "browser-errors"
     },
     {
       "type": 3,

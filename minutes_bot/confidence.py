@@ -1,8 +1,9 @@
 """Part H (Option 2): confidence-aware transcription.
 
 - Words below LOW_WORD_CONFIDENCE are flagged so the UI can highlight them.
-- A transcript below RETRY_BELOW is sent to Azure Speech again with RETRY_LANGUAGE,
-  and the attempt with the higher overall confidence is kept.
+- A transcript below RETRY_BELOW is sent to Azure Speech again with RETRY_LANGUAGE
+  (a different language-model hint) on a cleaned-up copy of the audio, and the attempt
+  with the higher overall confidence is kept.
 - Every transcription and retry decision is logged to SQLite; GET /stats aggregates it.
 """
 from __future__ import annotations
@@ -65,8 +66,13 @@ def flag_low_confidence(stt: dict) -> dict:
 
 # ---------------------------------------------------------------- retry
 
-def transcribe_with_retry(wav_path: str, transcribe: Callable[..., dict]) -> dict:
-    """Run STT; if overall confidence is below RETRY_BELOW, retry with RETRY_LANGUAGE."""
+def transcribe_with_retry(wav_path: str, transcribe: Callable[..., dict],
+                          enhance: Callable[[str], str] | None = None) -> dict:
+    """Run STT; if overall confidence is below RETRY_BELOW, retry with RETRY_LANGUAGE.
+
+    When `enhance` is given, the retry uses the cleaned-up audio it returns. If the
+    clean-up fails, the retry still runs on the original audio.
+    """
     first = transcribe(wav_path)
     first.setdefault("language", PRIMARY_LANGUAGE)
     retry = {
@@ -78,14 +84,21 @@ def transcribe_with_retry(wav_path: str, transcribe: Callable[..., dict]) -> dic
         "retry_confidence": None,
         "chosen_language": first["language"],
         "reason": f"confidence {first['confidence']:.2f} >= {RETRY_BELOW}",
+        "retry_audio": None,
     }
     chosen = first
 
     if first["transcript"] and first["confidence"] < RETRY_BELOW:
         retry["attempted"] = True
         retry["retry_language"] = RETRY_LANGUAGE
+        retry_path, retry["retry_audio"] = wav_path, "original"
+        if enhance is not None:
+            try:
+                retry_path, retry["retry_audio"] = enhance(wav_path), "enhanced"
+            except Exception:  # noqa: BLE001 - fall back to the original audio
+                pass
         try:
-            second = transcribe(wav_path, language=RETRY_LANGUAGE)
+            second = transcribe(retry_path, language=RETRY_LANGUAGE)
         except Exception as error:  # noqa: BLE001 - a failed retry must not fail the meeting
             retry["reason"] = f"retry failed ({type(error).__name__}); kept {first['language']}"
         else:

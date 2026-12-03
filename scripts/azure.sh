@@ -61,10 +61,13 @@ case "${1:-status}" in
   status) status ;;
   pause)
     az webapp stop --resource-group "$RG" --name "$APP_NAME"
+    # A stopped site would fail every uptime check: turn the check off while paused.
+    az monitor app-insights web-test update -g "$RG" -n site-up --enabled false --output none 2>/dev/null || true
     echo "Stopped https://$APP_NAME.azurewebsites.net. Run './scripts/azure.sh resume' before a demo."
     ;;
   resume)
     az webapp start --resource-group "$RG" --name "$APP_NAME"
+    az monitor app-insights web-test update -g "$RG" -n site-up --enabled true --output none 2>/dev/null || true
     echo "Started https://$APP_NAME.azurewebsites.net (the first request can take a minute)."
     ;;
   *) echo "Usage: $0 status|pause|resume" >&2; exit 1 ;;

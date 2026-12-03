@@ -245,3 +245,15 @@ def test_unconfigured_provider_explains_itself(client):
     response = client.get("/auth/google/start")
     assert "auth_error" in response.headers["Location"]
     assert client.get("/auth/me").get_json()["providers"] == {"google": False, "microsoft": False}
+
+
+def test_reset_link_can_be_checked_before_use(client, outbox):
+    client.post("/auth/signup", json=ACCOUNT)
+    client.post("/auth/forgot", json={"email": "maya@example.com"})
+    token = reset_token(outbox[-1]["link"])
+    check = client.post("/auth/reset/check", json={"token": token}).get_json()
+    assert check["valid"] is True and check["email"].endswith("@example.com")
+    assert "maya" not in check["email"] and 1 <= check["minutes_left"] <= auth.RESET_MINUTES
+    assert client.post("/auth/reset/check", json={"token": token + "x"}).get_json() == {"valid": False}
+    client.post("/auth/reset", json={"token": token, "password": "brand-new-pass"})
+    assert client.post("/auth/reset/check", json={"token": token}).get_json() == {"valid": False}  # used

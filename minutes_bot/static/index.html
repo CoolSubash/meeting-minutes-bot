@@ -253,6 +253,26 @@
   .cal-row strong { display:block; font-size:15px; overflow-wrap:anywhere; }
   .cal-row .who { color:var(--muted); font-size:13px; }
   .cal-links { display:flex; flex-wrap:wrap; gap:6px; grid-column:2 / -1; }
+  .panel-icon { display:grid; place-items:center; width:52px; height:52px; margin-bottom:18px; border-radius:14px; background:var(--accent-soft); color:var(--accent); }
+  .panel-icon svg { width:26px; height:26px; }
+  .panel-icon.bad { background:var(--bad-soft); color:var(--bad); }
+  .auth-card .lead { margin:6px 0 24px; color:var(--muted); }
+  .auth-card .lead b { color:var(--ink); }
+  .tips { margin:0 0 20px; padding:14px 16px 14px 34px; border-radius:10px; background:var(--sunken); color:var(--muted); font-size:14px; }
+  .tips li + li { margin-top:4px; }
+  .stack { display:grid; gap:12px; }
+  .strength { display:grid; grid-template-columns:repeat(4,1fr); gap:4px; margin-top:8px; }
+  .strength span { height:4px; border-radius:2px; background:var(--line); transition:background .2s; }
+  .strength[data-score="1"] span:nth-child(-n+1) { background:var(--bad); }
+  .strength[data-score="2"] span:nth-child(-n+2) { background:#c27c0e; }
+  .strength[data-score="3"] span:nth-child(-n+3) { background:#3f8f5c; }
+  .strength[data-score="4"] span { background:var(--accent); }
+  .strength-label { margin-top:4px; color:var(--muted); font-size:12px; }
+  .rules { display:grid; gap:4px; margin:8px 0 0; padding:0; list-style:none; font-size:13px; color:var(--muted); }
+  .rules li::before { content:"○"; display:inline-block; width:18px; color:var(--faint); }
+  .rules li.ok { color:var(--accent-dark); }
+  .rules li.ok::before { content:"✓"; color:var(--accent); font-weight:700; }
+  .spinner { width:28px; height:28px; border:3px solid var(--line); border-top-color:var(--accent); border-radius:50%; animation:spin .8s linear infinite; }
   .toast { position:fixed; bottom:20px; left:50%; z-index:50; max-width:calc(100vw - 32px); padding:10px 16px; border-radius:10px; background:var(--ink); color:#fff; font-size:14px; transform:translateX(-50%); box-shadow:var(--shadow); }
   @media (max-width:640px) { .cal-row { grid-template-columns:auto minmax(0,1fr); } .cal-row input[type=date] { grid-column:2; } .mini-stats { grid-template-columns:1fr; } .mini-stats div { border-left:0; border-top:1px solid var(--line); } .mini-stats div:first-child { border-top:0; } }
   .low-word { background:var(--warn-soft); color:var(--warn); border-bottom:2px dotted var(--warn); border-radius:3px; padding:0 2px; cursor:help; }
@@ -315,43 +335,92 @@
               <input id="auth-password" name="password" type="password" maxlength="128" autocomplete="current-password" aria-describedby="password-hint" required>
               <button id="password-toggle" class="password-toggle" type="button" aria-label="Show password" aria-pressed="false">Show</button>
             </div>
-            <p id="password-hint" class="hint" hidden>Use at least 8 characters.</p>
+            <div id="signup-strength" hidden>
+              <div class="strength" data-for="auth-password" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+              <p class="strength-label" data-label-for="auth-password"></p>
+            </div>
+            <p id="password-hint" class="hint" hidden>Use at least 8 characters. A short sentence is easy to remember and hard to guess.</p>
           </div>
           <p id="auth-error" class="form-error" role="alert" hidden></p>
           <button id="auth-submit" class="btn btn-primary btn-block" type="submit">Sign in</button>
         </form>
       </div>
 
-      <!-- Forgot password -->
+      <!-- Forgot password: ask for the email -->
       <div id="panel-forgot" hidden>
-        <h2>Reset your password</h2>
-        <p>Enter your email and we'll send you a link to choose a new password.</p>
-        <form id="forgot-form" style="display:grid;gap:16px">
+        <span class="panel-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"/><path d="m10.8 12.2 9.2-9.2M17 6l3 3M14 9l2 2"/></svg></span>
+        <h2>Forgot your password?</h2>
+        <p class="lead">No problem. Enter the email you signed up with and we'll send you a link to choose a new one.</p>
+        <form id="forgot-form" class="stack" style="gap:16px">
           <label class="field">Email
             <input id="forgot-email" type="email" maxlength="254" autocomplete="email" required>
           </label>
           <p id="forgot-error" class="form-error" role="alert" hidden></p>
-          <p id="forgot-done" class="form-note" role="status" hidden></p>
           <button id="forgot-submit" class="btn btn-primary btn-block" type="submit">Send reset link</button>
         </form>
-        <p class="auth-alt"><button class="link-btn back-to-signin" type="button">Back to sign in</button></p>
+        <p class="auth-alt"><button class="link-btn back-to-signin" type="button">← Back to sign in</button></p>
       </div>
 
-      <!-- Choose a new password (from the email link) -->
+      <!-- Forgot password: link sent -->
+      <div id="panel-sent" hidden>
+        <span class="panel-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg></span>
+        <h2>Check your email</h2>
+        <p class="lead">If an account uses <b id="sent-email"></b>, a reset link is on its way. It works once, for 30 minutes.</p>
+        <ul class="tips">
+          <li>It comes from <b>DoNotReply@…azurecomm.net</b>.</li>
+          <li>Not there after a minute? Look in <b>Spam</b> or <b>Promotions</b>.</li>
+          <li>Signed up with Google or Microsoft? Use that button instead, no password needed.</li>
+        </ul>
+        <div class="stack">
+          <button id="forgot-resend" class="btn btn-block" type="button">Resend link</button>
+          <button class="btn btn-block back-to-signin" type="button">Back to sign in</button>
+        </div>
+        <p class="auth-alt">Wrong address? <button id="forgot-change" class="link-btn" type="button">Use a different email</button></p>
+      </div>
+
+      <!-- Reset: checking the link -->
+      <div id="panel-checking" hidden style="display:grid;justify-items:start;gap:16px">
+        <span class="spinner" aria-hidden="true"></span>
+        <p class="lead" style="margin:0">Checking your reset link…</p>
+      </div>
+
+      <!-- Reset: link no longer works -->
+      <div id="panel-expired" hidden>
+        <span class="panel-icon bad"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6M12 16.5v.5"/></svg></span>
+        <h2>This link has expired</h2>
+        <p class="lead">Reset links work once and only for 30 minutes. Ask for a new one and use the newest email.</p>
+        <div class="stack">
+          <button id="expired-new" class="btn btn-primary btn-block" type="button">Send a new link</button>
+          <button class="btn btn-block back-to-signin" type="button">Back to sign in</button>
+        </div>
+      </div>
+
+      <!-- Reset: choose a new password -->
       <div id="panel-reset" hidden>
+        <span class="panel-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span>
         <h2>Choose a new password</h2>
-        <p>This also signs you out on every other device.</p>
-        <form id="reset-form" style="display:grid;gap:16px">
-          <label class="field">New password
-            <input id="reset-password" type="password" minlength="8" maxlength="128" autocomplete="new-password" required>
-          </label>
+        <p class="lead">For <b id="reset-email">your account</b>. Saving it signs you out on every other device.</p>
+        <form id="reset-form" class="stack" style="gap:16px">
+          <div>
+            <label class="field" for="reset-password">New password</label>
+            <div class="field password-wrap">
+              <input id="reset-password" type="password" minlength="8" maxlength="128" autocomplete="new-password" required>
+              <button class="password-toggle" type="button" data-toggle="reset-password reset-confirm" aria-label="Show password" aria-pressed="false">Show</button>
+            </div>
+            <div class="strength" data-for="reset-password" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+            <p class="strength-label" data-label-for="reset-password"></p>
+          </div>
           <label class="field">Confirm new password
             <input id="reset-confirm" type="password" minlength="8" maxlength="128" autocomplete="new-password" required>
           </label>
+          <ul id="reset-rules" class="rules" aria-live="polite">
+            <li data-rule="length">At least 8 characters</li>
+            <li data-rule="match">Both passwords match</li>
+          </ul>
           <p id="reset-error" class="form-error" role="alert" hidden></p>
-          <button id="reset-submit" class="btn btn-primary btn-block" type="submit">Save password and sign in</button>
+          <button id="reset-submit" class="btn btn-primary btn-block" type="submit" disabled>Save password and sign in</button>
+          <p id="reset-expiry" class="hint" style="text-align:center"></p>
         </form>
-        <p class="auth-alt"><button class="link-btn back-to-signin" type="button">Back to sign in</button></p>
       </div>
     </div>
   </main>
@@ -510,6 +579,8 @@
       <label class="field">New password
         <input id="new-password" type="password" minlength="8" maxlength="128" autocomplete="new-password" required>
       </label>
+      <div><div class="strength" data-for="new-password" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+      <p class="strength-label" data-label-for="new-password"></p></div>
       <p id="password-error" class="form-error" role="alert" hidden></p>
       <p id="password-done" class="form-note" role="status" hidden></p>
       <button id="password-submit" class="btn" type="submit">Save password</button>
@@ -523,6 +594,17 @@
 <div id="toast" class="toast" role="status" hidden></div>
 
 <script>
+/* Report JavaScript errors to the server so they appear in App Insights (at most 5 per page load). */
+let reportedErrors = 0;
+function reportError(message, source, line) {
+  if (reportedErrors++ >= 5) return;
+  fetch("/client-errors", { method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ message: String(message).slice(0, 300), source: String(source || "").slice(0, 200),
+                           line: Number.isInteger(line) ? line : null, page: location.pathname }) }).catch(() => {});
+}
+window.addEventListener("error", event => reportError(event.message, event.filename, event.lineno));
+window.addEventListener("unhandledrejection", event => reportError(event.reason && event.reason.message || event.reason, "promise"));
+
 const $ = id => document.getElementById(id);
 const MAX_SECONDS = 180;
 const TRASH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>';
@@ -580,9 +662,42 @@ async function busy(button, label, work) {
 }
 
 /* ---------- sign in, sign up, forgot and reset */
+const PANELS = ["main", "forgot", "sent", "checking", "expired", "reset"];
 function showPanel(name) {
-  ["main", "forgot", "reset"].forEach(panel => { $(`panel-${panel}`).hidden = panel !== name; });
+  PANELS.forEach(panel => { $(`panel-${panel}`).hidden = panel !== name; });
+  $("auth-view").hidden = false;
 }
+
+/* password strength: length matters most, then variety; common patterns score low */
+const COMMON = /^(password|passw0rd|12345678|123456789|qwerty|iloveyou|letmein|welcome|abc12345|11111111)/i;
+function passwordScore(value) {
+  if (value.length < 8) return value ? 1 : 0;
+  if (COMMON.test(value)) return 1;
+  const kinds = [/[a-z]/, /[A-Z]/, /\d/, /[^\w\s]/, /\s/].filter(re => re.test(value)).length;
+  let score = 2;
+  if (value.length >= 12 || kinds >= 3) score = 3;
+  if (value.length >= 16 || (value.length >= 12 && kinds >= 3)) score = 4;
+  return score;
+}
+const STRENGTH = ["", "Too weak", "Okay", "Good", "Strong"];
+function watchStrength(id) {
+  const update = () => {
+    const value = $(id).value, score = passwordScore(value);
+    document.querySelector(`[data-for="${id}"]`).dataset.score = score;
+    document.querySelector(`[data-label-for="${id}"]`).textContent =
+      !value ? "" : value.length < 8 ? `${8 - value.length} more character${value.length === 7 ? "" : "s"} needed` : `Strength: ${STRENGTH[score]}`;
+  };
+  $(id).addEventListener("input", update);
+  return update;
+}
+["auth-password", "reset-password", "new-password"].forEach(watchStrength);
+document.querySelectorAll("[data-toggle]").forEach(button => button.addEventListener("click", () => {
+  const show = button.getAttribute("aria-pressed") !== "true";
+  button.dataset.toggle.split(" ").forEach(id => { $(id).type = show ? "text" : "password"; });
+  button.textContent = show ? "Hide" : "Show";
+  button.setAttribute("aria-pressed", String(show));
+  button.setAttribute("aria-label", show ? "Hide password" : "Show password");
+}));
 function setAuthMode(mode) {
   authMode = mode;
   const signingUp = mode === "signup";
@@ -594,6 +709,7 @@ function setAuthMode(mode) {
   $("name-field").hidden = !signingUp;
   $("auth-name").disabled = !signingUp;
   $("password-hint").hidden = !signingUp;
+  $("signup-strength").hidden = !signingUp;
   $("forgot-link").hidden = signingUp;
   $("auth-password").autocomplete = signingUp ? "new-password" : "current-password";
   if (signingUp) $("auth-password").minLength = 8; else $("auth-password").removeAttribute("minlength");
@@ -622,44 +738,90 @@ $("auth-form").addEventListener("submit", async event => {
   });
 });
 
-$("forgot-link").addEventListener("click", () => {
-  $("forgot-email").value = $("auth-email").value;
-  $("forgot-done").hidden = true;
+function openForgot() {
+  $("forgot-email").value = $("forgot-email").value || $("auth-email").value;
   showError("forgot-error", "");
   showPanel("forgot");
   $("forgot-email").focus();
-});
+}
+$("forgot-link").addEventListener("click", openForgot);
+$("forgot-change").addEventListener("click", openForgot);
+$("expired-new").addEventListener("click", () => { history.replaceState(null, "", "/"); openForgot(); });
 document.querySelectorAll(".back-to-signin").forEach(button => button.addEventListener("click", () => {
   history.replaceState(null, "", "/");
   showPanel("main");
 }));
+
+let resendTimer;
+function startResendCooldown(seconds = 60) {
+  const button = $("forgot-resend");
+  clearInterval(resendTimer);
+  button.disabled = true;
+  const tick = () => {
+    button.textContent = seconds > 0 ? `Resend link (${seconds}s)` : "Resend link";
+    button.disabled = seconds > 0;
+    if (seconds-- <= 0) clearInterval(resendTimer);
+  };
+  tick();
+  resendTimer = setInterval(tick, 1000);
+}
+async function sendResetLink() {
+  await postJson("/auth/forgot", { email: $("forgot-email").value });
+  $("sent-email").textContent = $("forgot-email").value.trim();
+  showPanel("sent");
+  startResendCooldown();
+}
 $("forgot-form").addEventListener("submit", async event => {
   event.preventDefault();
   showError("forgot-error", "");
   await busy($("forgot-submit"), "Sending...", async () => {
-    try {
-      const { message } = await postJson("/auth/forgot", { email: $("forgot-email").value });
-      $("forgot-done").textContent = message + " Check your spam folder too.";
-      $("forgot-done").hidden = false;
-    } catch (error) { showError("forgot-error", error.message); }
+    try { await sendResetLink(); } catch (error) { showError("forgot-error", error.message); }
   });
 });
+$("forgot-resend").addEventListener("click", async () => {
+  try { await sendResetLink(); toast("Sent again. Use the newest email: older links stop working."); }
+  catch (error) { toast(error.message); $("forgot-resend").disabled = false; }
+});
+
+function resetToken() { return new URLSearchParams(location.search).get("reset") || ""; }
+function updateResetRules() {
+  const value = $("reset-password").value, confirmValue = $("reset-confirm").value;
+  const rules = { length: value.length >= 8, match: value.length > 0 && value === confirmValue };
+  document.querySelectorAll("#reset-rules li").forEach(li => li.classList.toggle("ok", rules[li.dataset.rule]));
+  $("reset-submit").disabled = !(rules.length && rules.match);
+}
+$("reset-password").addEventListener("input", updateResetRules);
+$("reset-confirm").addEventListener("input", updateResetRules);
+async function openResetLink() {
+  showPanel("checking");
+  try {
+    const check = await postJson("/auth/reset/check", { token: resetToken() });
+    if (!check.valid) { showPanel("expired"); return; }
+    $("reset-email").textContent = check.email;
+    $("reset-expiry").textContent = `This link works for about ${plural(check.minutes_left, "more minute")}.`;
+    showPanel("reset");
+    updateResetRules();
+    $("reset-password").focus();
+  } catch (error) {
+    showPanel("expired");
+    toast(error.message);
+  }
+}
 $("reset-form").addEventListener("submit", async event => {
   event.preventDefault();
   showError("reset-error", "");
-  if ($("reset-password").value !== $("reset-confirm").value) {
-    showError("reset-error", "The two passwords don't match.");
-    return;
-  }
   await busy($("reset-submit"), "Saving...", async () => {
     try {
-      const token = new URLSearchParams(location.search).get("reset");
-      const { user } = await postJson("/auth/reset", { token, password: $("reset-password").value });
+      const { user } = await postJson("/auth/reset", { token: resetToken(), password: $("reset-password").value });
       history.replaceState(null, "", "/");
       showWorkspace(user);
-      toast("Password changed. Other devices were signed out.");
-    } catch (error) { showError("reset-error", error.message); }
+      toast("Password changed. You're signed in, and other devices were signed out.");
+    } catch (error) {
+      if (/expired|invalid/i.test(error.message)) showPanel("expired");
+      else showError("reset-error", error.message);
+    }
   });
+  updateResetRules();
 });
 
 $("signout").addEventListener("click", async () => {
@@ -790,7 +952,14 @@ $("submit").addEventListener("click", async () => {
   form.append("meeting_date", $("date").value);
   form.append("voice", $("voice").value);
   $("submit").disabled = true;
-  setStatus("Creating your minutes. This can take a minute or two.", "busy");
+  const started = Date.now();
+  const progress = () => {
+    const seconds = Math.round((Date.now() - started) / 1000);
+    const step = seconds < 4 ? "Uploading" : seconds < 35 ? "Transcribing" : seconds < 50 ? "Double-checking unclear words" : "Finding decisions and tasks";
+    setStatus(`${step}… ${clock(seconds)} (usually under a minute)`, "busy");
+  };
+  progress();
+  const progressTimer = setInterval(progress, 1000);
   try {
     const meeting = await api("/process", { method: "POST", body: form });
     showMeeting(meeting);
@@ -800,6 +969,7 @@ $("submit").addEventListener("click", async () => {
   } catch (error) {
     setStatus(error.message, "error");
   } finally {
+    clearInterval(progressTimer);
     refreshSubmit();
   }
 });
@@ -1142,12 +1312,13 @@ function renderQualityNote(meeting) {
   note.className = "quality-note";
   if (!retry || !retry.attempted) return;
   const improved = retry.chosen_language !== retry.first_language;
+  const how = retry.retry_audio === "enhanced" ? `cleaned-up audio with the ${retry.retry_language} model` : `the ${retry.retry_language} model`;
   note.replaceChildren(element("b", "", "Low confidence, so we tried again. "),
     improved
-      ? `${retry.first_language} scored ${pct(retry.first_confidence)}; ${retry.retry_language} scored ${pct(retry.retry_confidence)}, so the ${retry.retry_language} transcript is shown.`
+      ? `The first pass scored ${pct(retry.first_confidence)}; a second pass on ${how} scored ${pct(retry.retry_confidence)}, so that transcript is shown.`
       : retry.retry_confidence == null
-        ? `${retry.first_language} scored ${pct(retry.first_confidence)}; the ${retry.retry_language} retry did not finish, so the first transcript is kept.`
-        : `${retry.first_language} scored ${pct(retry.first_confidence)}; ${retry.retry_language} scored ${pct(retry.retry_confidence)}, so the first transcript is kept.`);
+        ? `The first pass scored ${pct(retry.first_confidence)}; the second pass did not finish, so the first transcript is kept.`
+        : `The first pass scored ${pct(retry.first_confidence)}; a second pass on ${how} scored ${pct(retry.retry_confidence)}, so the first transcript is kept.`);
   note.classList.toggle("warn", meeting.confidence < retry.threshold);
   note.hidden = false;
 }
@@ -1172,7 +1343,7 @@ api("/auth/me")
     $("oauth-google").hidden = !providers.google;
     $("oauth-microsoft").hidden = !providers.microsoft;
     $("oauth").hidden = !(providers.google || providers.microsoft);
-    if (params.get("reset")) { $("auth-view").hidden = false; showPanel("reset"); return; }
+    if (params.get("reset")) { openResetLink(); return; }
     if (user) showWorkspace(user); else $("auth-view").hidden = false;
   })
   .catch(() => { $("auth-view").hidden = false; });
