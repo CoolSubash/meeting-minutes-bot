@@ -20,10 +20,17 @@ jobs:
           cache: pip
           cache-dependency-path: requirements*.txt
       - run: pip install -r requirements-dev.txt
+      - name: Install the browser for the end-to-end tests
+        run: python -m playwright install --with-deps chromium
+      # Unit and API tests, then tests/e2e: the real page in headless Chromium.
       - run: pytest -q
 
   deploy:
     needs: test
+    # One deploy at a time: a second merge waits instead of racing the first one's smoke test.
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && vars.AZURE_WEBAPP_NAME != ''
     runs-on: ubuntu-latest
     permissions:

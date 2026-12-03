@@ -142,20 +142,28 @@ def test_security_headers_are_set(client):
 
 # ---------------------------------------------------------------- Google and Microsoft
 
-def id_token(claims: dict) -> str:
-    def part(data):
-        return base64.urlsafe_b64encode(json.dumps(data).encode()).rstrip(b"=").decode()
-    return f"{part({'alg': 'RS256'})}.{part(claims)}.signature"
+from cryptography.hazmat.primitives.asymmetric import rsa
+
+import jwt as pyjwt
+
+PROVIDER_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)  # plays Google/Microsoft
+ATTACKER_KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+
+
+def id_token(claims: dict, key=PROVIDER_KEY) -> str:
+    return pyjwt.encode(claims, key, algorithm="RS256", headers={"kid": "test-key"})
 
 
 @pytest.fixture
 def providers(monkeypatch):
+    # The provider's published key set, without a network call.
+    monkeypatch.setattr(auth, "_signing_key", lambda config, token: PROVIDER_KEY.public_key())
     for name in ("GOOGLE", "MICROSOFT"):
         monkeypatch.setenv(f"{name}_CLIENT_ID", f"{name.lower()}-client")
         monkeypatch.setenv(f"{name}_CLIENT_SECRET", "secret")
 
 
-def oauth_login(client, monkeypatch, provider, claims, tamper=None):
+def oauth_login(client, monkeypatch, provider, claims, tamper=None, key=PROVIDER_KEY):
     start = client.get(f"/auth/{provider}/start")
     assert start.status_code == 302
     query = parse_qs(urlparse(start.headers["Location"]).query)
@@ -169,7 +177,7 @@ def oauth_login(client, monkeypatch, provider, claims, tamper=None):
 
         @staticmethod
         def json():
-            return {"id_token": id_token(full)}
+            return {"id_token": id_token(full, key)}
 
     posted = {}
     monkeypatch.setattr(auth.requests, "post", lambda url, timeout, data: posted.update(data) or Response())
@@ -257,3 +265,27 @@ def test_reset_link_can_be_checked_before_use(client, outbox):
     assert client.post("/auth/reset/check", json={"token": token + "x"}).get_json() == {"valid": False}
     client.post("/auth/reset", json={"token": token, "password": "brand-new-pass"})
     assert client.post("/auth/reset/check", json={"token": token}).get_json() == {"valid": False}  # used
+
+
+def test_id_token_signed_by_someone_else_is_refused(client, providers, monkeypatch):
+    response = oauth_login(client, monkeypatch, "google", GOOGLE, key=ATTACKER_KEY)
+    assert "auth_error" in response.headers["Location"]
+    assert client.get("/auth/me").get_json()["user"] is None
+
+
+def test_unsigned_id_token_is_refused(client, providers, monkeypatch):
+    start = client.get("/auth/google/start")
+    query = parse_qs(urlparse(start.headers["Location"]).query)
+    unsigned = pyjwt.encode({**GOOGLE, "aud": "google-client", "exp": int(time.time()) + 600,
+                             "nonce": query["nonce"][0]}, None, algorithm="none")
+
+    class Response:
+        status_code = 200
+
+        @staticmethod
+        def json():
+            return {"id_token": unsigned}
+
+    monkeypatch.setattr(auth.requests, "post", lambda url, timeout, data: Response())
+    response = client.get(f"/auth/google/callback?code=abc&state={query['state'][0]}")
+    assert "auth_error" in response.headers["Location"]

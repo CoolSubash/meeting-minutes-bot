@@ -70,7 +70,9 @@ def reset_limits() -> None:
         _hits.clear()
 
 
-CSP = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+# No 'unsafe-inline': all script and CSS live in /static files, so an injected
+# <script> or style attribute would be refused by the browser.
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; "
        "img-src 'self' data:; media-src 'self' data: blob:; connect-src 'self'; "
        "form-action 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none'")
 
