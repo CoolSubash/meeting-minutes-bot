@@ -158,3 +158,25 @@ def test_version_reads_build_file(client, monkeypatch, tmp_path):
     assert info["commit"] == "abcdef1"
     assert info["source"] == "github-actions"
     module.build_info.cache_clear()
+
+
+def test_pipeline_writes_a_structured_log_without_transcript_text(client, caplog):
+    import logging
+    caplog.set_level(logging.INFO, logger="minutes_bot.events")
+    post_audio(client)
+    record = next(r for r in caplog.records if r.getMessage() == "pipeline.completed")
+    assert record.action_items == 1
+    assert record.confidence == 0.93
+    assert record.retried is False
+    assert record.user == "anonymous"
+    assert record.total_ms >= 0
+    assert all(TRANSCRIPT not in str(value) for value in vars(record).values())
+
+
+def test_failed_pipeline_logs_the_stage(client, caplog):
+    import logging
+    caplog.set_level(logging.INFO, logger="minutes_bot.events")
+    post_audio(client, filename="meeting.txt")
+    record = next(r for r in caplog.records if r.getMessage() == "pipeline.failed")
+    assert record.levelno == logging.WARNING
+    assert record.status == 415

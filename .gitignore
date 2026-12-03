@@ -16,3 +16,4 @@ docs/*
 !docs/system-design.md
 minutes_bot/build.json
 instance/
+.workbook-body.json

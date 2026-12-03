@@ -99,3 +99,16 @@ def test_signed_out_callers_cannot_read_account_meetings(clients):
     meeting_id = upload(owner).get_json()["meeting_id"]
     assert anonymous.get("/meetings").get_json() == {"meetings": []}
     assert anonymous.get(f"/meetings/{meeting_id}").status_code == 404
+
+
+def test_auth_events_are_logged_without_email(caplog):
+    import logging
+    from minutes_bot import app as app_module, storage
+    storage.reset_store()
+    caplog.set_level(logging.INFO, logger="minutes_bot.events")
+    client = app_module.app.test_client()
+    client.post("/auth/signup", json={"name": "Ana", "email": "ana@example.com", "password": "longpassword"})
+    client.post("/auth/signin", json={"email": "ana@example.com", "password": "wrong-password"})
+    names = [r.getMessage() for r in caplog.records]
+    assert "auth.signup" in names and "auth.signin_failed" in names
+    assert all("ana@example.com" not in str(vars(r)) for r in caplog.records)

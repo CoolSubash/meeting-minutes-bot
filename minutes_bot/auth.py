@@ -8,7 +8,10 @@ from datetime import datetime, timezone
 from flask import Blueprint, jsonify, request, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
+import logging
+
 from .errors import PipelineError
+from .events import log_event, user_ref
 from .storage import get_store
 
 MIN_PASSWORD_LENGTH = 8
@@ -68,7 +71,9 @@ def signup():
         "created_at": datetime.now(timezone.utc).isoformat(),
     }
     if not get_store().create_user(user):
+        log_event("auth.signup_rejected", logging.WARNING, reason="exists", user=user_ref(user["id"]))
         raise PipelineError("An account with this email already exists. Sign in instead.", 409)
+    log_event("auth.signup", method="password", user=user_ref(user["id"]))
     response = _start_session(user)
     response.status_code = 201
     return response
@@ -82,12 +87,16 @@ def signin():
     user = get_store().get_user(_user_id(email))
     password_hash = user["password_hash"] if user else UNUSED_PASSWORD_HASH
     if not check_password_hash(password_hash, password) or user is None:
+        log_event("auth.signin_failed", logging.WARNING, method="password",
+                  user=user_ref(_user_id(email)), known_user=user is not None)
         raise PipelineError("The email or password is incorrect.", 401)
+    log_event("auth.signin", method="password", user=user_ref(user["id"]))
     return _start_session(user)
 
 
 @auth_bp.post("/signout")
 def signout():
+    log_event("auth.signout", user=user_ref(current_user_id()))
     session.clear()
     return jsonify({"signed_out": True})
 

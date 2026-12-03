@@ -24,6 +24,7 @@ from .auth import auth_bp, current_user_id
 from .build_info import build_info
 from .confidence import confidence_stats, log_transcription, transcribe_with_retry
 from .errors import PipelineError
+from .events import log_event, user_ref
 from .exports import dated_items, to_ics, to_markdown
 from .language_service import analyze_text
 from .minutes import build_summary, extract_minutes
@@ -225,6 +226,21 @@ def process():
 
         emit_pipeline_event(stt, analysis, minutes, audio_format)
         log_pipeline_call(stt, analysis, minutes, timings)
+        retry = stt["retry"]
+        log_event(
+            "pipeline.completed",
+            meeting_id=meeting_id, user=user_ref(owner_id), audio_format=audio_format,
+            language=stt["language"], confidence=stt["confidence"],
+            duration_seconds=stt["duration_seconds"],
+            retried=retry["attempted"],
+            retry_improved=retry["chosen_language"] != retry["first_language"],
+            first_confidence=retry["first_confidence"],
+            low_confidence_words=len(stt["low_confidence_words"]),
+            decisions=len(minutes["decisions"]), action_items=len(minutes["action_items"]),
+            needs_review=sum(1 for item in minutes["action_items"] if item["needs_review"]),
+            **{key: round(value, 1) for key, value in timings.items()},
+            total_ms=round(sum(timings.values()), 1),
+        )
         try:
             log_transcription(stt, meeting_id, owner_id)
         except Exception:  # noqa: BLE001 - the stats log must never fail a meeting
@@ -233,6 +249,9 @@ def process():
     except PipelineError as error:
         emit_pipeline_event(audio_format=audio_format, error_stage=error.stage or "request",
                             error_message=error.message)
+        log_event("pipeline.failed", logging.WARNING, stage=error.stage or "request",
+                  status=error.status, error=error.message, audio_format=audio_format,
+                  user=user_ref(current_user_id()))
         raise
 
 
@@ -271,6 +290,8 @@ def export_meeting(meeting_id: str):
     else:
         raise PipelineError("format must be md or ics.", 400)
     headers = {"Content-Disposition": f'attachment; filename="{meeting_id}.{export_format}"'}
+    log_event("meeting.exported", meeting_id=meeting_id, format=export_format,
+              user=user_ref(current_user_id()))
     return Response(body, mimetype=mimetype, headers=headers)
 
 
@@ -279,6 +300,7 @@ def delete_meeting(meeting_id: str):
     require_meeting(meeting_id)
     if not get_store().delete(meeting_id):
         raise PipelineError("Meeting not found.", 404)
+    log_event("meeting.deleted", meeting_id=meeting_id, user=user_ref(current_user_id()))
     return jsonify({"deleted": True, "meeting_id": meeting_id})
 
 

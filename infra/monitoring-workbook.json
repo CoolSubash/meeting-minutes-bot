@@ -1,0 +1,189 @@
+{
+  "version": "Notebook/1.0",
+  "items": [
+    {
+      "type": 9,
+      "content": {
+        "version": "KqlParameterItem/1.0",
+        "parameters": [
+          {
+            "id": "t1",
+            "version": "KqlParameterItem/1.0",
+            "name": "TimeRange",
+            "label": "Time range",
+            "type": 4,
+            "isRequired": true,
+            "value": {
+              "durationMs": 604800000
+            },
+            "typeSettings": {
+              "selectableValues": [
+                {
+                  "durationMs": 3600000
+                },
+                {
+                  "durationMs": 86400000
+                },
+                {
+                  "durationMs": 604800000
+                },
+                {
+                  "durationMs": 2592000000
+                }
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "type": 1,
+      "content": {
+        "json": "# Meeting Minutes Bot \u2014 operations\nPipeline health, transcription quality (Part G/H), the `/process` latency SLO, and sign-in activity. Logs come from `minutes_bot.events` (no emails or transcript text)."
+      }
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "traces | where message == \"pipeline.completed\" | extend d = customDimensions\n| summarize Meetings = count(),\n            ['Avg confidence'] = round(avg(todouble(d.confidence)), 3),\n            ['Retry rate %'] = round(100.0 * countif(tostring(d.retried) == \"True\") / count(), 1),\n            ['Avg action items'] = round(avg(todouble(d.action_items)), 2),\n            ['Flagged words'] = sum(toint(d.low_confidence_words))",
+        "size": 0,
+        "title": "Overview",
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.insights/components",
+        "visualization": "tiles",
+        "tileSettings": {
+          "showBorder": true
+        }
+      }
+    },
+    {
+      "type": 1,
+      "content": {
+        "json": "## Transcription quality\nThe `low-stt-confidence` alert (G7) fires when the 15-minute average drops below **0.80** (dashed line). Part H retries anything below **0.85** with en-GB."
+      }
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "customMetrics | where name == \"stt_confidence\"\n| summarize ['avg confidence'] = avg(value) by bin(timestamp, 1h)\n| extend ['alert threshold'] = 0.8\n| order by timestamp asc",
+        "size": 0,
+        "title": "STT confidence over time (vs 0.80 alert threshold)",
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.insights/components",
+        "visualization": "timechart"
+      }
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "traces | where message == \"pipeline.completed\" | extend d = customDimensions\n| where tostring(d.retried) == \"True\"\n| summarize Retries = count() by Outcome = iff(tostring(d.retry_improved) == \"True\", \"en-GB kept (better)\", \"en-US kept\")",
+        "size": 0,
+        "title": "Part H retry decisions",
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.insights/components",
+        "visualization": "piechart"
+      }
+    },
+    {
+      "type": 1,
+      "content": {
+        "json": "## Latency and SLO\n**SLO:** 95% of `POST /process` requests succeed within **8 seconds** (end-to-end server time, including the F1 cold start)."
+      }
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "requests | where name == \"POST /process\"\n| summarize Total = count(), Good = countif(success == true and duration < 8000)\n| extend ['SLO %'] = round(100.0 * Good / Total, 1), Target = 95.0\n| extend ['Error budget left %'] = round(100.0 * (1 - (Total - Good) / (0.05 * Total)), 1)",
+        "size": 0,
+        "title": "SLO: /process within 8 s",
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.insights/components",
+        "visualization": "tiles",
+        "tileSettings": {
+          "showBorder": true
+        }
+      }
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "customMetrics | where name startswith \"stage_\" and name endswith \"_ms\"\n| summarize ['avg ms'] = round(sum(valueSum) / sum(valueCount), 0) by stage = replace_string(replace_string(name, \"stage_\", \"\"), \"_ms\", \"\")\n| order by ['avg ms'] desc",
+        "size": 0,
+        "title": "Average latency per pipeline stage (ms)",
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.insights/components",
+        "visualization": "barchart"
+      }
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "requests | where name == \"POST /process\"\n| summarize p50 = percentile(duration, 50), p95 = percentile(duration, 95) by bin(timestamp, 1h)",
+        "size": 0,
+        "title": "/process duration percentiles",
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.insights/components",
+        "visualization": "timechart"
+      }
+    },
+    {
+      "type": 1,
+      "content": {
+        "json": "## Errors and activity"
+      }
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "traces | where message == \"pipeline.failed\"\n| summarize Failures = count() by Stage = tostring(customDimensions.stage), Status = tostring(customDimensions.status)\n| order by Failures desc",
+        "size": 0,
+        "title": "Pipeline failures by stage",
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.insights/components",
+        "visualization": "table"
+      }
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "traces | where message startswith \"auth.\"\n| summarize count() by Event = message, bin(timestamp, 1d)",
+        "size": 0,
+        "title": "Sign-in activity",
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.insights/components",
+        "visualization": "barchart"
+      }
+    },
+    {
+      "type": 3,
+      "content": {
+        "version": "KqlItem/1.0",
+        "query": "traces | where message == \"pipeline.completed\" | extend d = customDimensions\n| project timestamp, meeting = tostring(d.meeting_id), user = tostring(d.user),\n          confidence = todouble(d.confidence), language = tostring(d.language), retried = tostring(d.retried),\n          ['flagged words'] = toint(d.low_confidence_words), ['action items'] = toint(d.action_items),\n          ['total ms'] = todouble(d.total_ms)\n| order by timestamp desc | take 25",
+        "size": 0,
+        "title": "Recent meetings (structured log)",
+        "timeContextFromParameter": "TimeRange",
+        "queryType": 0,
+        "resourceType": "microsoft.insights/components",
+        "visualization": "table"
+      }
+    }
+  ],
+  "isLocked": false,
+  "fallbackResourceIds": []
+}
