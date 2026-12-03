@@ -190,6 +190,10 @@
     #status.busy::before { border-top-color:var(--line-strong); }
   }
 .build-footer{margin:24px 0 8px;text-align:center;font-size:.8rem;color:#6b7280}
+  .low-word { background:var(--warn-soft); color:var(--warn); border-bottom:2px dotted var(--warn); border-radius:3px; padding:0 2px; cursor:help; }
+  .quality-note { margin:14px 0 0; padding:10px 14px; border-radius:8px; background:var(--sunken); color:var(--muted); font-size:14px; }
+  .quality-note.warn { background:var(--warn-soft); color:var(--warn); }
+  .quality-note b { color:inherit; }
 </style>
 </head>
 <body>
@@ -301,13 +305,14 @@
           <div class="stat"><b id="stat-review"></b><span>Need review</span></div>
           <div class="stat"><b id="stat-confidence"></b><span>Confidence</span></div>
         </div>
+        <p id="quality-note" class="quality-note" hidden></p>
         <div class="block"><h3>Decisions</h3><ul id="decisions" class="decisions"></ul></div>
         <div class="block">
           <h3>Action items</h3>
           <p id="items-empty" class="empty" hidden>No action items found.</p>
           <div id="items-wrap" class="table-wrap"><table id="items-table"><thead><tr><th>Task</th><th>Owner</th><th>Due</th><th>Status</th></tr></thead><tbody id="items"></tbody></table></div>
         </div>
-        <details><summary>Transcript</summary><div class="detail-body"><p id="transcript"></p></div></details>
+        <details id="transcript-details"><summary id="transcript-summary">Transcript</summary><div class="detail-body"><p id="transcript"></p></div></details>
         <details><summary>Key phrases</summary><div class="detail-body"><div id="phrases" class="tags"></div></div></details>
         <details><summary>Names, dates, and other entities</summary><div class="detail-body table-wrap"><table><thead><tr><th>Text</th><th>Type</th><th>Confidence</th></tr></thead><tbody id="entities"></tbody></table></div></details>
       </section>
@@ -553,7 +558,8 @@ function showMeeting(meeting) {
     return row;
   }));
 
-  $("transcript").textContent = meeting.transcript;
+  renderTranscript(meeting);
+  renderQualityNote(meeting);
   fill("phrases", (meeting.key_phrases || []).map(phrase => element("span", "tag", phrase)));
   fill("entities", (meeting.entities || []).map(entity => {
     const row = document.createElement("tr");
@@ -612,6 +618,51 @@ async function loadHistory() {
     markActiveMeeting();
   } catch (error) {
     setStatus(error.message, "error");
+  }
+}
+
+/* Part H: highlight words Azure Speech was less than 70% sure about */
+function renderTranscript(meeting) {
+  const box = $("transcript");
+  box.textContent = "";
+  const flagged = new Set(meeting.low_confidence_tokens || []);
+  const lowWords = meeting.low_confidence_words || [];
+  const confidences = lowWords.map(word => word.confidence);
+  let flagIndex = 0;
+  (meeting.transcript || "").split(/\s+/).forEach((token, index) => {
+    if (index) box.append(" ");
+    if (flagged.has(index)) {
+      const mark = element("mark", "low-word", token);
+      const score = confidences[flagIndex++];
+      mark.title = score != null ? `Low confidence: ${Math.round(score * 100)}%` : "Low confidence";
+      box.append(mark);
+    } else {
+      box.append(token);
+    }
+  });
+  $("transcript-summary").textContent = lowWords.length
+    ? `Transcript · ${plural(lowWords.length, "word")} to double-check`
+    : "Transcript";
+  if (lowWords.length) $("transcript-details").open = true;
+}
+
+function renderQualityNote(meeting) {
+  const note = $("quality-note"), retry = meeting.retry;
+  const pct = value => `${Math.round(value * 100)}%`;
+  note.hidden = true;
+  note.className = "quality-note";
+  if (!retry) return;
+  if (retry.attempted) {
+    const improved = retry.chosen_language !== retry.first_language;
+    note.innerHTML = "";
+    note.append(element("b", "", "Low confidence, so we tried again. "),
+      improved
+        ? `${retry.first_language} scored ${pct(retry.first_confidence)}; ${retry.retry_language} scored ${pct(retry.retry_confidence)}, so the ${retry.retry_language} transcript is shown.`
+        : retry.retry_confidence == null
+          ? `${retry.first_language} scored ${pct(retry.first_confidence)}; the ${retry.retry_language} retry did not finish, so the first transcript is kept.`
+          : `${retry.first_language} scored ${pct(retry.first_confidence)}; ${retry.retry_language} scored ${pct(retry.retry_confidence)}, so the first transcript is kept.`);
+    note.classList.toggle("warn", meeting.confidence < retry.threshold);
+    note.hidden = false;
   }
 }
 

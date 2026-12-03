@@ -68,10 +68,10 @@ def prepare_audio(source_path: str, output_path: str) -> str:
     return output_path
 
 
-def transcribe(wav_path: str) -> dict:
-    """Transcribe a WAV file with continuous recognition."""
+def transcribe(wav_path: str, language: str = "en-US") -> dict:
+    """Transcribe a WAV file with continuous recognition in the given locale."""
     config = _speech_config()
-    config.speech_recognition_language = "en-US"
+    config.speech_recognition_language = language
     config.output_format = speechsdk.OutputFormat.Detailed
     config.request_word_level_timestamps()
 
@@ -109,10 +109,10 @@ def transcribe(wav_path: str) -> dict:
     if errors:
         status = 415 if "SPXERR_INVALID_HEADER" in errors[0] else 502
         raise PipelineError("Azure Speech could not transcribe this audio.", status)
-    return _build_result(segments)
+    return _build_result(segments, language)
 
 
-def _build_result(segments: list[dict]) -> dict:
+def _build_result(segments: list[dict], language: str = "en-US") -> dict:
     words, scores = [], []
     duration = 0.0
     for segment in segments:
@@ -131,7 +131,7 @@ def _build_result(segments: list[dict]) -> dict:
             })
     return {
         "transcript": " ".join(s["text"] for s in segments if s["text"]).strip(),
-        "language": "en-US",
+        "language": language,
         "duration_seconds": round(duration, 2),
         "confidence": round(sum(scores) / len(scores), 3) if scores else 0.0,
         "words": words,
