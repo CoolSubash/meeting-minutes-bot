@@ -8,6 +8,7 @@ from .telemetry import init_telemetry
 init_telemetry()
 
 import logging
+from functools import lru_cache
 import os
 import secrets
 import tempfile
@@ -16,7 +17,7 @@ import uuid
 from contextlib import contextmanager
 from datetime import date, datetime, timedelta, timezone
 
-from flask import Flask, Response, jsonify, request, send_from_directory
+from flask import Flask, Response, jsonify, request
 from opentelemetry import trace
 from werkzeug.exceptions import HTTPException, RequestEntityTooLarge
 
@@ -154,9 +155,16 @@ def transcribe_upload(upload, extension: str, folder: str) -> dict:
     return result
 
 
+@lru_cache(maxsize=1)
+def _index_html() -> str:
+    # The build id in the CSS/JS links makes browsers fetch the new files after each deploy.
+    with open(os.path.join(app.static_folder, "index.html"), encoding="utf-8") as page:
+        return page.read().replace("{{BUILD}}", build_info().get("commit", "local"))
+
+
 @app.get("/")
 def index():
-    return send_from_directory(app.static_folder, "index.html")
+    return Response(_index_html(), mimetype="text/html", headers={"Cache-Control": "no-cache"})
 
 
 @app.post("/transcribe")

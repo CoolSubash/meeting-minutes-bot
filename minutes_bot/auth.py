@@ -11,15 +11,17 @@ from __future__ import annotations
 import base64
 import hashlib
 import hmac
-import json
 import logging
 import os
 import re
 import secrets
+import ssl
 import time
 from datetime import datetime, timezone
 from urllib.parse import urlencode
 
+import certifi
+import jwt
 import requests
 from flask import Blueprint, g, jsonify, redirect, request, session
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -326,6 +328,7 @@ PROVIDERS = {
         "authorize": "https://accounts.google.com/o/oauth2/v2/auth",
         "token": "https://oauth2.googleapis.com/token",
         "issuers": {"https://accounts.google.com", "accounts.google.com"},
+        "jwks": "https://www.googleapis.com/oauth2/v3/certs",
         "env": "GOOGLE",
         "label": "Google",
     },
@@ -333,6 +336,7 @@ PROVIDERS = {
         "authorize": "https://login.microsoftonline.com/common/oauth2/v2.0/authorize",
         "token": "https://login.microsoftonline.com/common/oauth2/v2.0/token",
         "issuers": None,  # https://login.microsoftonline.com/{tid}/v2.0, checked against tid
+        "jwks": "https://login.microsoftonline.com/common/discovery/v2.0/keys",
         "env": "MICROSOFT",
         "label": "Microsoft",
     },
@@ -358,18 +362,32 @@ def _b64url(data: bytes) -> str:
     return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
 
 
-def _jwt_claims(token: str) -> dict:
-    """Read the ID token's claims.
+_jwks_clients: dict[str, jwt.PyJWKClient] = {}
 
-    The token comes straight from the provider's token endpoint over TLS in exchange for our
-    client secret and PKCE verifier, which OpenID Connect Core 3.1.3.7 accepts in place of a
-    signature check. Issuer, audience, expiry and nonce are still verified below.
+
+def _signing_key(config: dict, token: str):
+    """The provider's public key for this token (key sets are cached for an hour)."""
+    client = _jwks_clients.get(config["jwks"])
+    if client is None:
+        # certifi's CA bundle: urllib's default trust store is empty on some Python builds.
+        context = ssl.create_default_context(cafile=certifi.where())
+        client = _jwks_clients[config["jwks"]] = jwt.PyJWKClient(
+            config["jwks"], cache_keys=True, lifespan=3600, timeout=10, ssl_context=context)
+    return client.get_signing_key_from_jwt(token).key
+
+
+def _jwt_claims(token: str, config: dict) -> dict:
+    """Verify the ID token's RS256 signature against the provider's published keys.
+
+    Issuer, audience, expiry and nonce are checked in _validate_claims (Microsoft's
+    issuer depends on the tenant, so PyJWT's fixed-issuer check can't be used).
     """
     try:
-        payload = token.split(".")[1]
-        return json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
-    except (IndexError, ValueError) as error:
-        raise PipelineError("The sign-in response was not valid.", 400) from error
+        return jwt.decode(token, _signing_key(config, token), algorithms=["RS256"],
+                          options={"verify_aud": False, "verify_iss": False, "verify_exp": False})
+    except (jwt.PyJWTError, jwt.PyJWKClientError) as error:
+        log_event("auth.token_rejected", logging.WARNING, reason=type(error).__name__)
+        raise PipelineError("The sign-in response could not be verified.", 400) from error
 
 
 def _oauth_error(message: str):
@@ -409,7 +427,7 @@ def _exchange_code(config: dict, provider: str, code: str, verifier: str) -> dic
     })
     if response.status_code != 200 or "id_token" not in response.json():
         raise PipelineError("The sign-in provider rejected the request.", 400)
-    return _jwt_claims(response.json()["id_token"])
+    return _jwt_claims(response.json()["id_token"], config)
 
 
 def _validate_claims(config: dict, claims: dict, nonce: str) -> None:
