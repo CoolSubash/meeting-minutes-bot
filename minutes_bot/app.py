@@ -8,13 +8,15 @@ from .telemetry import init_telemetry
 init_telemetry()
 
 import logging
-from functools import lru_cache
 import os
+import re
 import secrets
 import tempfile
+import threading
 import time
 import uuid
 from contextlib import contextmanager
+from functools import lru_cache
 from datetime import date, datetime, timedelta, timezone
 
 from flask import Flask, Response, jsonify, request
@@ -26,6 +28,7 @@ from .auth import auth_bp, current_user_id, load_session_user, require_user
 from .build_info import build_info
 from .confidence import confidence_stats, log_transcription, transcribe_with_retry
 from .errors import PipelineError
+from .features import features_bp
 from .events import log_event, user_ref
 from .exports import dated_items, to_ics, to_markdown
 from .language_service import analyze_text
@@ -58,6 +61,7 @@ app.config.update(
     SESSION_COOKIE_SECURE=bool(os.environ.get("WEBSITE_SITE_NAME")),
 )
 app.register_blueprint(auth_bp)
+app.register_blueprint(features_bp)
 security.install(app)
 app.before_request(load_session_user)
 
@@ -149,7 +153,7 @@ def transcribe_upload(upload, extension: str, folder: str) -> dict:
     wav_path = prepare_audio(source, os.path.join(folder, "audio.wav"))
     # Part H: low-confidence transcripts are retried with en-GB. transcribe is passed in
     # (not imported inside confidence.py) so tests can monkeypatch minutes_bot.app.transcribe.
-    result = transcribe_with_retry(wav_path, transcribe, enhance_audio)
+    result = transcribe_with_retry(wav_path, transcribe, enhance_audio, parallel=True)
     if not result["transcript"]:
         raise PipelineError("No speech was recognized in this recording.", 422)
     return result
@@ -185,12 +189,43 @@ def analyze_endpoint():
     return jsonify(analyze_text(text))
 
 
+# ---------------------------------------------------------------- live progress
+# The page sends a random progress_id with /process and polls GET /process/progress/<id>.
+# Kept in memory: the app runs as one gunicorn process (with threads), see startup.sh.
+PROGRESS_ID = re.compile(r"[A-Za-z0-9_-]{16,64}")
+PROGRESS_TTL_SECONDS = 600
+_progress: dict[str, dict] = {}
+_progress_lock = threading.Lock()
+
+
+def set_progress(progress_id: str | None, owner_id: str, step: str) -> None:
+    if not progress_id:
+        return
+    now = time.monotonic()
+    with _progress_lock:
+        for key in [k for k, v in _progress.items() if now - v["at"] > PROGRESS_TTL_SECONDS]:
+            del _progress[key]
+        _progress[progress_id] = {"owner": owner_id, "step": step, "at": now}
+
+
+@app.get("/process/progress/<progress_id>")
+def process_progress(progress_id: str):
+    user = require_user()
+    with _progress_lock:
+        entry = _progress.get(progress_id)
+    if entry is None or entry["owner"] != user["id"]:
+        return jsonify({"step": "waiting"})
+    return jsonify({"step": entry["step"]})
+
+
 @app.post("/process")
 def process():
     audio_format = "unknown"
     try:
         user = require_user()
         security.check_and_hit("process_user", user["id"])
+        progress_id = request.form.get("progress_id") or ""
+        progress_id = progress_id if PROGRESS_ID.fullmatch(progress_id) else None
         upload, audio_format = audio_upload()
         title = (request.form.get("title") or "Untitled meeting").strip()[:120]
         meeting_date = parse_meeting_date(request.form.get("meeting_date"))
@@ -202,6 +237,7 @@ def process():
         with tracer.start_as_current_span("pipeline.process") as root_span:
             root_span.set_attribute("audio.format", audio_format)
 
+            set_progress(progress_id, user["id"], "transcribing")
             with stage("stage.speech_to_text", "stt", timings) as span:
                 with tempfile.TemporaryDirectory() as folder:
                     stt = transcribe_upload(upload, audio_format, folder)
@@ -212,11 +248,13 @@ def process():
                 span.set_attribute("stt.retry_reason", stt["retry"]["reason"])
                 span.set_attribute("stt.low_confidence_word_count", len(stt["low_confidence_words"]))
 
+            set_progress(progress_id, user["id"], "analyzing")
             with stage("stage.language_analysis", "language", timings) as span:
                 analysis = analyze_text(stt["transcript"])
                 span.set_attribute("entity_count", len(analysis["entities"]))
                 span.set_attribute("sentiment", analysis["sentiment"]["label"])
 
+            set_progress(progress_id, user["id"], "extracting")
             with stage("stage.minutes_extraction", "extraction", timings) as span:
                 minutes = extract_minutes(stt["transcript"], analysis["entities"], meeting_date)
                 span.set_attribute("decision_count", len(minutes["decisions"]))
@@ -247,6 +285,7 @@ def process():
                 "summary_text": summary_text,
             }
 
+            set_progress(progress_id, user["id"], "saving")
             with stage("stage.meeting_storage", "storage", timings):
                 try:
                     get_store().save(meeting)
@@ -255,6 +294,7 @@ def process():
                 except Exception as error:
                     raise PipelineError("The meeting could not be saved.", 502) from error
 
+            set_progress(progress_id, user["id"], "recap")
             with stage("stage.text_to_speech", "tts", timings) as span:
                 tts = synthesize(summary_text, voice)
                 span.set_attribute("char_count", tts["char_count"])

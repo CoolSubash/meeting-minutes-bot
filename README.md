@@ -93,6 +93,14 @@ To turn on automatic deployment after the repository is on GitHub:
 | `GET /meetings/{id}/export?format=md` | Download Markdown |
 | `GET /meetings/{id}/export?format=ics&items=a1,a2` | Download calendar events (only the listed items, if given) |
 | `DELETE /meetings/{id}` | Delete a meeting |
+| `POST /meetings/{id}/share` | Email the decisions and action items to up to 10 people (`emails`, optional `note`); replies go to you |
+| `POST /process` + `progress_id` → `GET /process/progress/{id}` | The page polls which step is running (transcribing, analyzing, extracting, saving, recap) |
+| `GET /tasks` | Every action item from all your meetings, with the meeting it came from |
+| `PATCH /tasks/{meeting_id}/{item_id}` | Tick a task done or not done (`{"done": true}`) |
+| `POST /account/preferences` | Turn the day-before reminder emails on or off (`{"reminders": false}`) |
+| `GET /account/export` | Download everything stored about you as JSON |
+| `DELETE /account` | Delete your account, meetings and log rows (`confirm` = your email, plus your `password` if you have one) |
+| `POST /internal/reminders` | Daily job (GitHub Actions cron, bearer `REMINDER_SECRET`): emails open tasks due tomorrow, once per account per day |
 | `GET /telemetry-summary` | View session health |
 | `GET /stats` | Part H: confidence and retry statistics from the SQLite log (`?scope=mine` for your own) |
 | `GET /version` | Commit and time of the running deploy (also the uptime-check target) |

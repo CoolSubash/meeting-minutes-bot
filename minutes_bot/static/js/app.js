@@ -346,6 +346,7 @@ $("account-open").addEventListener("click", async () => {
   $("acct-email").textContent = user.email;
   $("acct-since").textContent = user.created_at ? new Date(user.created_at).toLocaleDateString() : "–";
   fill("acct-methods", user.sign_in_methods.map(method => element("span", "chip", METHOD_LABELS[method] || method)));
+  $("reminders-toggle").checked = user.reminders !== false;
   const hasPassword = user.sign_in_methods.includes("password");
   $("password-heading").textContent = hasPassword ? "Change password" : "Add a password";
   $("current-password-field").hidden = !hasPassword;
@@ -500,29 +501,86 @@ $("submit").addEventListener("click", async () => {
   form.append("meeting_date", $("date").value);
   form.append("voice", $("voice").value);
   $("submit").disabled = true;
-  const started = Date.now();
-  const progress = () => {
-    const seconds = Math.round((Date.now() - started) / 1000);
-    const step = seconds < 4 ? "Uploading" : seconds < 35 ? "Transcribing" : seconds < 50 ? "Double-checking unclear words" : "Finding decisions and tasks";
-    setStatus(`${step}… ${clock(seconds)} (usually under a minute)`, "busy");
-  };
-  progress();
-  const progressTimer = setInterval(progress, 1000);
+  const progressId = randomId();
+  form.append("progress_id", progressId);
+  setStatus("");
+  const steps = startSteps(progressId);
   try {
-    const meeting = await api("/process", { method: "POST", body: form });
+    const meeting = await uploadMeeting(form, steps.uploaded);
+    steps.finish();
     showMeeting(meeting);
-    setStatus("");
     resetCapture();
     location.hash = `#/meetings/${encodeURIComponent(meeting.meeting_id)}`;
     toast("Your minutes are ready", { success: true });
     loadRecent();
   } catch (error) {
+    steps.stop();
     setStatus(error.message, "error");
   } finally {
-    clearInterval(progressTimer);
     refreshSubmit();
   }
 });
+
+function randomId() {
+  const bytes = new Uint8Array(18);
+  crypto.getRandomValues(bytes);
+  return btoa(String.fromCharCode(...bytes)).replace(/[+/=]/g, c => ({ "+": "-", "/": "_", "=": "" }[c]));
+}
+
+/* POST /process with a real upload percentage (fetch can't report upload progress). */
+function uploadMeeting(form, onUploaded) {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", "/process");
+    xhr.responseType = "json";
+    xhr.upload.onprogress = event => {
+      if (event.lengthComputable) $("upload-pct").textContent = `${Math.round(event.loaded / event.total * 100)}%`;
+    };
+    xhr.upload.onload = onUploaded;
+    xhr.onload = () => {
+      const body = xhr.response || {};
+      if (xhr.status >= 200 && xhr.status < 300) resolve(body);
+      else reject(new Error(body.error || "The request failed. Please try again."));
+    };
+    xhr.onerror = () => reject(new Error("Network problem: check your connection and try again."));
+    xhr.send(form);
+  });
+}
+
+/* The checklist under "Create minutes": the server reports which step it is on. */
+const STEP_ORDER = ["upload", "transcribing", "analyzing", "extracting", "saving", "recap"];
+function startSteps(progressId) {
+  const list = $("steps");
+  const started = Date.now();
+  let current = "upload", poller = null;
+  const elapsed = element("span", "elapsed");
+  const paint = () => {
+    const index = STEP_ORDER.indexOf(current);
+    list.querySelectorAll("li").forEach(li => {
+      const position = STEP_ORDER.indexOf(li.dataset.step);
+      li.classList.toggle("done", position < index);
+      li.classList.toggle("active", position === index);
+    });
+    const seconds = Math.round((Date.now() - started) / 1000);
+    elapsed.textContent = clock(seconds);
+    list.querySelector("li.active")?.append(elapsed);
+  };
+  $("upload-pct").textContent = "";
+  list.hidden = false;
+  paint();
+  const ticker = setInterval(paint, 1000);
+  const poll = async () => {
+    try {
+      const { step } = await api(`/process/progress/${progressId}`);
+      if (STEP_ORDER.includes(step) && STEP_ORDER.indexOf(step) > STEP_ORDER.indexOf(current)) { current = step; paint(); }
+    } catch { /* keep the last known step */ }
+  };
+  return {
+    uploaded() { if (current === "upload") { current = "transcribing"; paint(); } poller = setInterval(poll, 1000); },
+    finish() { clearInterval(ticker); clearInterval(poller); list.hidden = true; },
+    stop() { clearInterval(ticker); clearInterval(poller); list.hidden = true; },
+  };
+}
 
 /* ---------- results */
 function statusOf(item) {
@@ -539,6 +597,7 @@ function showMeeting(meeting, { scroll = true } = {}) {
   $("results-title").textContent = meeting.title;
   $("result-meta").textContent = `${formatDate(meeting.meeting_date)} · ${tone} tone`;
   $("export-md").href = `/meetings/${encodeURIComponent(meeting.meeting_id)}/export?format=md`;
+  $("share-open").hidden = !emailEnabled;
 
   if (meeting.summary_audio) { $("player").src = "data:audio/mp3;base64," + meeting.summary_audio; $("player").hidden = false; }
   else if (!scroll) { /* keep the recap that is already loaded */ }
@@ -785,9 +844,10 @@ $("calendar-ics").addEventListener("click", () => busy($("calendar-ics"), "Savin
 
 /* ---------- pages: #/new, #/meetings, #/meetings/<id> */
 function showView(name) {
-  ["new", "list", "meeting"].forEach(view => { $(`view-${view}`).hidden = view !== name; });
+  ["new", "list", "meeting", "tasks"].forEach(view => { $(`view-${view}`).hidden = view !== name; });
   document.querySelectorAll("[data-nav]").forEach(link => {
-    const active = (name === "new" && link.dataset.nav === "new") || (name !== "new" && link.dataset.nav === "meetings");
+    const section = { new: "new", tasks: "tasks", list: "meetings", meeting: "meetings" }[name];
+    const active = link.dataset.nav === section;
     if (active) link.setAttribute("aria-current", "page"); else link.removeAttribute("aria-current");
   });
 }
@@ -803,6 +863,10 @@ async function route() {
       catch (error) { toast(error.message); location.hash = "#/meetings"; return; }
     }
     document.title = `${current.title} · Meeting Minutes Bot`;
+  } else if (hash === "#/tasks") {
+    showView("tasks");
+    document.title = "My tasks · Meeting Minutes Bot";
+    loadTasks();
   } else if (hash === "#/meetings") {
     showView("list");
     document.title = "My meetings · Meeting Minutes Bot";
@@ -851,6 +915,111 @@ function meetingRow(meeting, compact) {
   return item;
 }
 
+/* ---------- My tasks */
+let taskShow = "open", allTasks = [];
+function dueInfo(task) {
+  if (!task.due_date) return { group: "none", label: "No date", cls: "" };
+  const today = localISO(), tomorrow = daysAgoISO(-1), week = daysAgoISO(-7);
+  const label = formatDate(task.due_date);
+  if (task.done) return { group: "done", label, cls: "" };
+  if (task.due_date < today) return { group: "overdue", label: `Overdue · ${label}`, cls: "late" };
+  if (task.due_date === today) return { group: "today", label: "Today", cls: "soon" };
+  if (task.due_date === tomorrow) return { group: "tomorrow", label: "Tomorrow", cls: "soon" };
+  if (task.due_date <= week) return { group: "week", label, cls: "" };
+  return { group: "later", label, cls: "" };
+}
+const TASK_GROUPS = [["overdue", "Overdue"], ["today", "Today"], ["tomorrow", "Tomorrow"],
+  ["week", "This week"], ["later", "Later"], ["none", "No due date"], ["done", "Done"]];
+
+function taskRow(task) {
+  const info = dueInfo(task);
+  const row = element("li", "task-row" + (task.done ? " is-done" : ""));
+  const check = document.createElement("input");
+  check.type = "checkbox";
+  check.className = "done-box";
+  check.checked = Boolean(task.done);
+  check.setAttribute("aria-label", `Mark "${task.task}" ${task.done ? "not done" : "done"}`);
+  check.addEventListener("change", () => setTaskDone(task, check.checked, check));
+  const body = element("div", "task-body");
+  const meta = element("div", "task-meta");
+  meta.append(element("span", "", task.owner || "Unassigned"));
+  const link = element("a", "", `from ${task.meeting_title}`);
+  link.href = `#/meetings/${encodeURIComponent(task.meeting_id)}`;
+  meta.append(link);
+  body.append(element("strong", "", task.task), meta);
+  row.append(check, body, element("span", `due ${info.cls}`, info.label));
+  return row;
+}
+
+async function setTaskDone(task, done, checkbox) {
+  checkbox.disabled = true;
+  try {
+    await sendJson(`/tasks/${encodeURIComponent(task.meeting_id)}/${encodeURIComponent(task.id)}`, "PATCH", { done });
+    task.done = done;
+    if (current && current.meeting_id === task.meeting_id) current = null;  // reload it next time it opens
+    toast(done ? "Nice, task done" : "Moved back to your to-do list", { success: done });
+    renderTasks();
+  } catch (error) {
+    checkbox.checked = !done;
+    toast(error.message);
+  } finally {
+    checkbox.disabled = false;
+  }
+}
+
+function renderTasks() {
+  const query = $("tasks-search").value.trim().toLowerCase();
+  const matches = allTasks.filter(task =>
+    (taskShow === "all" || (taskShow === "done") === Boolean(task.done)) &&
+    (!query || [task.task, task.owner, task.meeting_title].some(text => (text || "").toLowerCase().includes(query))));
+  const open = allTasks.filter(task => !task.done);
+  const overdue = open.filter(task => dueInfo(task).group === "overdue").length;
+  $("tasks-summary").textContent = `${plural(open.length, "task")} to do` + (overdue ? ` · ${overdue} overdue` : "") +
+    ` · ${allTasks.length - open.length} done`;
+  $("nav-tasks").textContent = open.length;
+  $("nav-tasks").hidden = open.length === 0;
+
+  const groups = new Map(TASK_GROUPS.map(([key]) => [key, []]));
+  matches.forEach(task => groups.get(dueInfo(task).group).push(task));
+  fill("task-groups", TASK_GROUPS.filter(([key]) => groups.get(key).length).map(([key, title]) => {
+    const section = element("section", `task-group ${key}`);
+    const heading = element("h2", "", title);
+    heading.append(element("span", "nav-count", String(groups.get(key).length)));
+    const list = element("ul", "task-list");
+    list.append(...groups.get(key).map(taskRow));
+    section.append(heading, list);
+    return section;
+  }));
+  $("tasks-empty").hidden = matches.length > 0;
+  if (!matches.length) {
+    const nothingYet = allTasks.length === 0;
+    $("tasks-empty-title").textContent = nothingYet ? "No tasks yet" : query ? "No tasks match" : taskShow === "done" ? "Nothing done yet" : "All caught up";
+    $("tasks-empty-text").textContent = nothingYet
+      ? "Action items from your meetings will show up here."
+      : query ? "Try another word." : taskShow === "done" ? "Tick a task when it's finished and it moves here." : "Every task is done. Nice work.";
+  }
+}
+
+async function loadTasks() {
+  try {
+    allTasks = (await api("/tasks")).tasks;
+    renderTasks();
+  } catch (error) { toast(error.message); }
+}
+async function loadTaskCount() {
+  try {
+    const { open } = await api("/tasks");
+    $("nav-tasks").textContent = open;
+    $("nav-tasks").hidden = open === 0;
+  } catch { /* the badge is optional */ }
+}
+document.querySelectorAll("[data-show]").forEach(chip => chip.addEventListener("click", () => {
+  taskShow = chip.dataset.show;
+  document.querySelectorAll("[data-show]").forEach(other => other.setAttribute("aria-pressed", String(other === chip)));
+  renderTasks();
+}));
+$("tasks-search").addEventListener("input", renderTasks);
+
 async function loadRecent() {
   try {
     const { meetings } = await api("/meetings");
@@ -858,6 +1027,7 @@ async function loadRecent() {
     $("nav-count").hidden = meetings.length === 0;
     $("history-empty").hidden = meetings.length > 0;
     fill("history", meetings.slice(0, 5).map(meeting => meetingRow(meeting, true)));
+    loadTaskCount();
   } catch (error) { toast(error.message); }
 }
 
@@ -1015,7 +1185,8 @@ if (params.get("auth_error")) {
   history.replaceState(null, "", "/");
 }
 api("/auth/me")
-  .then(({ user, providers }) => {
+  .then(({ user, providers, password_reset }) => {
+    emailEnabled = Boolean(password_reset);
     $("oauth-google").hidden = !providers.google;
     $("oauth-microsoft").hidden = !providers.microsoft;
     $("oauth").hidden = !(providers.google || providers.microsoft);
@@ -1023,3 +1194,97 @@ api("/auth/me")
     if (user) showWorkspace(user); else $("auth-view").hidden = false;
   })
   .catch(() => { $("auth-view").hidden = false; });
+
+/* ---------- share the minutes by email */
+let emailEnabled = false;
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+const people = count => (count === 1 ? "1 person" : `${count} people`);
+function shareAddresses() {
+  return [...new Set($("share-emails").value.split(/[,;\s]+/).map(a => a.trim().toLowerCase()).filter(Boolean))];
+}
+function paintShareCount() {
+  const addresses = shareAddresses();
+  const bad = addresses.filter(a => !EMAIL_RE.test(a));
+  const hint = $("share-count");
+  hint.replaceChildren();
+  if (!addresses.length) { hint.textContent = "Separate addresses with commas. Up to 10."; }
+  else {
+    addresses.forEach(a => hint.append(element("span", EMAIL_RE.test(a) ? "chip-mini" : "chip-mini bad", a)));
+    if (addresses.length > 10) hint.append(" Too many: up to 10.");
+  }
+  $("share-send").disabled = !addresses.length || bad.length > 0 || addresses.length > 10;
+  $("share-send").textContent = addresses.length && !bad.length ? `Send to ${people(addresses.length)}` : "Send";
+}
+$("share-emails").addEventListener("input", paintShareCount);
+$("share-open").addEventListener("click", () => {
+  const items = current.action_items || [], decisions = current.decisions || [];
+  $("share-preview").replaceChildren(element("strong", "", current.title),
+    element("span", "", `${formatDate(current.meeting_date)} · ${plural(decisions.length, "decision")} · ${plural(items.length, "action item")}`));
+  showError("share-error", "");
+  paintShareCount();
+  $("share-dialog").showModal();
+  $("share-emails").focus();
+});
+$("share-cancel").addEventListener("click", () => $("share-dialog").close());
+$("share-form").addEventListener("submit", event => {
+  event.preventDefault();
+  busy($("share-send"), "Sending...", async () => {
+    try {
+      const { recipients } = await postJson(`/meetings/${encodeURIComponent(current.meeting_id)}/share`,
+        { emails: shareAddresses(), note: $("share-note").value });
+      $("share-dialog").close();
+      $("share-emails").value = "";
+      $("share-note").value = "";
+      toast(`Minutes sent to ${people(recipients)}`, { success: true });
+    } catch (error) { showError("share-error", error.message); }
+  }).then(paintShareCount);
+});
+
+/* ---------- account: reminders, download, delete */
+$("reminders-toggle").addEventListener("change", async () => {
+  const on = $("reminders-toggle").checked;
+  try {
+    const { user } = await postJson("/account/preferences", { reminders: on });
+    currentUser = user;
+    toast(on ? "Reminders on: you'll get an email the day before a task is due" : "Reminders off", { success: true });
+  } catch (error) {
+    $("reminders-toggle").checked = !on;
+    toast(error.message);
+  }
+});
+function paintDeleteButton() {
+  const emailOk = $("delete-confirm").value.trim().toLowerCase() === currentUser.email;
+  const passwordOk = !currentUser.has_password || $("delete-password").value.length > 0;
+  $("delete-submit").disabled = !(emailOk && passwordOk);
+}
+["delete-confirm", "delete-password"].forEach(id => $(id).addEventListener("input", paintDeleteButton));
+$("delete-open").addEventListener("click", async () => {
+  $("account-dialog").close();
+  $("delete-form").reset();
+  $("delete-email").textContent = currentUser.email;
+  $("delete-password-field").hidden = !currentUser.has_password;
+  $("delete-password").required = currentUser.has_password;
+  showError("delete-error", "");
+  paintDeleteButton();
+  $("delete-count").textContent = "all your meetings";
+  $("delete-dialog").showModal();
+  $("delete-cancel").focus();
+  try {
+    const { meetings } = await api("/meetings");
+    $("delete-count").textContent = `all ${plural(meetings.length, "meeting")}`;
+  } catch { /* keep the generic wording */ }
+});
+$("delete-cancel").addEventListener("click", () => { $("delete-dialog").close(); $("account-dialog").showModal(); });
+$("delete-form").addEventListener("submit", event => {
+  event.preventDefault();
+  busy($("delete-submit"), "Deleting...", async () => {
+    try {
+      await sendJson("/account", "DELETE", { confirm: $("delete-confirm").value, password: $("delete-password").value });
+      currentUser = null;
+      $("delete-dialog").close();
+      history.replaceState(null, "", "/");
+      toast("Your account and all your data were deleted.");
+      setTimeout(() => location.reload(), 1500);
+    } catch (error) { showError("delete-error", error.message); }
+  }).then(() => { if (currentUser) paintDeleteButton(); });
+});

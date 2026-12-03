@@ -65,7 +65,9 @@ def _tab(browser, bypass_csp):
     tab = context.new_page()
     tab.errors = []
     tab.on("pageerror", lambda error: tab.errors.append(str(error)))
-    tab.on("console", lambda message: message.type == "error" and tab.errors.append(message.text))
+    # A 401 is expected when a test signs in with a wrong or deleted account; anything else is a bug.
+    tab.on("console", lambda message: message.type == "error" and "status of 401" not in message.text
+           and tab.errors.append(message.text))
     tab.on("dialog", lambda dialog: (tab.errors.append(f"native dialog: {dialog.message}"), dialog.dismiss()))
     return context, tab
 

@@ -23,6 +23,7 @@ LIMITS = {
     "reset_ip": (10, 60 * 60),
     "process_user": (30, 60 * 60),    # protects the free Speech quota
     "client_error_ip": (20, 60 * 60),  # browser error reports
+    "share_user": (20, 60 * 60),       # sharing minutes by email
 }
 
 
@@ -95,6 +96,6 @@ def install(app: Flask) -> None:
         response.headers.setdefault("Permissions-Policy", "microphone=(self), camera=(), geolocation=()")
         if request.headers.get("X-Forwarded-Proto") == "https" or request.is_secure:
             response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
-        if request.path.startswith("/auth/") or request.path.startswith("/meetings"):
+        if request.path.startswith(("/auth/", "/meetings", "/process", "/tasks", "/account")):
             response.headers.setdefault("Cache-Control", "no-store")
         return response

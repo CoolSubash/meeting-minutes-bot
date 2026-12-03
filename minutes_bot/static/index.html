@@ -161,6 +161,7 @@
       <nav class="nav" aria-label="Main">
         <a href="#/new" data-nav="new">New meeting</a>
         <a href="#/meetings" data-nav="meetings">My meetings <span id="nav-count" class="nav-count" hidden></span></a>
+        <a href="#/tasks" data-nav="tasks">My tasks <span id="nav-tasks" class="nav-count" hidden></span></a>
       </nav>
       <div class="account">
         <button id="account-open" class="account-btn" type="button" aria-haspopup="dialog" title="Your account">
@@ -203,6 +204,14 @@
         </div>
         <button id="submit" class="btn btn-primary" type="button" disabled>Create minutes</button>
         <p id="status" role="status"></p>
+        <ol id="steps" class="steps" aria-live="polite" hidden>
+          <li data-step="upload">Uploading <span class="step-note" id="upload-pct"></span></li>
+          <li data-step="transcribing">Transcribing <span class="step-note">(two passes at once)</span></li>
+          <li data-step="analyzing">Analyzing key phrases and people</li>
+          <li data-step="extracting">Finding decisions and tasks</li>
+          <li data-step="saving">Saving to your meetings</li>
+          <li data-step="recap">Recording the spoken recap</li>
+        </ol>
       </section>
 
     </div>
@@ -230,6 +239,7 @@
         </div>
         <div class="actions">
           <a id="export-md" class="btn">Download notes</a>
+          <button id="share-open" class="btn" type="button">Share</button>
           <button id="meeting-delete" class="btn btn-danger" type="button">Delete</button>
           <button id="calendar-open" class="btn btn-primary btn-md" type="button">Add to calendar</button>
         </div>
@@ -303,6 +313,32 @@
       <button id="list-empty-action" class="btn" type="button"></button>
     </section>
   </main>
+  <main id="view-tasks" class="page" hidden>
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">My tasks</h1>
+        <p id="tasks-summary" class="card-sub"></p>
+      </div>
+    </div>
+    <section class="card filters" aria-label="Filter tasks">
+      <div class="search big" role="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="tasks-search" type="search" maxlength="100" placeholder="Filter by task, person or meeting" aria-label="Filter tasks">
+      </div>
+      <div class="chips" role="group" aria-label="Show">
+        <button class="chip-btn" type="button" data-show="open" aria-pressed="true">To do</button>
+        <button class="chip-btn" type="button" data-show="done" aria-pressed="false">Done</button>
+        <button class="chip-btn" type="button" data-show="all" aria-pressed="false">All</button>
+      </div>
+    </section>
+    <div id="task-groups" aria-live="polite"></div>
+    <section id="tasks-empty" class="card empty-state" hidden>
+      <span class="panel-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg></span>
+      <h2 id="tasks-empty-title"></h2>
+      <p id="tasks-empty-text"></p>
+    </section>
+  </main>
+
   <footer id="build-footer" class="build-footer" hidden></footer>
 </div>
 
@@ -321,6 +357,52 @@
     <button id="calendar-cancel" class="btn" type="button">Cancel</button>
     <button id="calendar-ics" class="btn btn-primary btn-md" type="button">Confirm and download .ics</button>
   </div>
+</dialog>
+
+<!-- Share minutes by email -->
+<dialog id="share-dialog" aria-labelledby="share-title">
+  <form method="dialog" class="dialog-head">
+    <h2 id="share-title">Share the minutes</h2>
+    <button class="icon-btn plain" value="cancel" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  </form>
+  <form id="share-form" class="dialog-body">
+    <p class="card-sub m-0">Send the decisions and action items to the people who were there. Replies come back to you.</p>
+    <label class="field">To
+      <input id="share-emails" type="text" inputmode="email" autocomplete="off" placeholder="maya@example.com, jordan@example.com" required>
+      <span id="share-count" class="hint d-block">Separate addresses with commas. Up to 10.</span>
+    </label>
+    <label class="field">Note <span class="step-note">(optional)</span>
+      <textarea id="share-note" class="notes share-note" maxlength="500" placeholder="Thanks everyone. Here's what we agreed."></textarea>
+    </label>
+    <div id="share-preview" class="confirm-preview"></div>
+    <p id="share-error" class="form-error" role="alert" hidden></p>
+  </form>
+  <div class="dialog-foot">
+    <button id="share-cancel" class="btn" type="button">Cancel</button>
+    <button id="share-send" class="btn btn-primary btn-md" type="submit" form="share-form">Send</button>
+  </div>
+</dialog>
+
+<!-- Delete account -->
+<dialog id="delete-dialog" class="confirm" aria-labelledby="delete-title">
+  <form id="delete-form">
+    <div class="confirm-body">
+      <span class="confirm-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg></span>
+      <h2 id="delete-title">Delete your account?</h2>
+      <p class="confirm-text">This permanently deletes your account, <b id="delete-count">all your meetings</b>, notes, tasks and history. Download your data first if you want a copy.</p>
+      <label class="field w-full t-left">Type <b id="delete-email"></b> to confirm
+        <input id="delete-confirm" type="email" autocomplete="off" required>
+      </label>
+      <label id="delete-password-field" class="field w-full t-left">Your password
+        <input id="delete-password" type="password" autocomplete="current-password">
+      </label>
+      <p id="delete-error" class="form-error w-full" role="alert" hidden></p>
+    </div>
+    <div class="confirm-actions">
+      <button id="delete-cancel" class="btn btn-cancel" type="button">Keep my account</button>
+      <button id="delete-submit" class="btn btn-solid-danger" type="submit" disabled>Delete everything</button>
+    </div>
+  </form>
 </dialog>
 
 <!-- Account -->
@@ -358,6 +440,22 @@
       <p id="password-done" class="form-note" role="status" hidden></p>
       <button id="password-submit" class="btn" type="submit">Save password</button>
     </form>
+  </div>
+  <div class="dialog-body account-extra">
+    <div>
+      <p class="section-label mb-8">Email reminders</p>
+      <label class="switch">
+        <input id="reminders-toggle" type="checkbox">
+        <span>Email me the day before a task is due</span>
+      </label>
+    </div>
+    <div>
+      <p class="section-label mb-8">Your data</p>
+      <div class="data-actions">
+        <a class="btn" href="/account/export" download>Download my data</a>
+        <button id="delete-open" class="btn btn-danger" type="button">Delete my account</button>
+      </div>
+    </div>
   </div>
   <div class="dialog-foot">
     <button id="signout-all" class="btn btn-danger" type="button">Sign out of all devices</button>

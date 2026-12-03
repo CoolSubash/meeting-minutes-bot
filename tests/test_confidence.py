@@ -208,3 +208,38 @@ def test_failed_clean_up_still_retries_on_the_original_audio():
     result = confidence.transcribe_with_retry("a.wav", fake, enhance=broken)
     assert seen == ["a.wav", "a.wav"]
     assert result["retry"]["retry_audio"] == "original"
+
+
+# ---------------------------------------------------------------- parallel retry
+
+def test_parallel_passes_really_run_at_the_same_time():
+    import threading
+    both_started = threading.Barrier(2, timeout=5)  # fails unless both passes are in flight together
+
+    def fake(path, language="en-US"):
+        both_started.wait()
+        return stt(0.6 if language == "en-US" else 0.8, language)
+
+    result = confidence.transcribe_with_retry("a.wav", fake, enhance=lambda p: "a-enhanced.wav", parallel=True)
+    assert result["retry"]["attempted"] and result["retry"]["parallel"]
+    assert result["confidence"] == 0.8 and result["retry"]["retry_audio"] == "enhanced"
+
+
+def test_parallel_retry_is_ignored_when_the_first_pass_is_good():
+    def fake(path, language="en-US"):
+        return stt(0.9 if language == "en-US" else 0.99, language)
+
+    result = confidence.transcribe_with_retry("a.wav", fake, parallel=True)
+    assert result["retry"]["attempted"] is False and result["retry"]["retry_confidence"] is None
+    assert result["confidence"] == 0.9 and result["language"] == "en-US"
+
+
+def test_parallel_retry_failure_keeps_the_first_pass():
+    def fake(path, language="en-US"):
+        if language == "en-GB":
+            raise RuntimeError("network")
+        return stt(0.6, language)
+
+    result = confidence.transcribe_with_retry("a.wav", fake, parallel=True)
+    assert result["retry"]["attempted"] and "retry failed" in result["retry"]["reason"]
+    assert result["confidence"] == 0.6

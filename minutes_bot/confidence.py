@@ -12,6 +12,7 @@ import os
 import re
 import sqlite3
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
@@ -67,51 +68,71 @@ def flag_low_confidence(stt: dict) -> dict:
 # ---------------------------------------------------------------- retry
 
 def transcribe_with_retry(wav_path: str, transcribe: Callable[..., dict],
-                          enhance: Callable[[str], str] | None = None) -> dict:
+                          enhance: Callable[[str], str] | None = None,
+                          parallel: bool = False) -> dict:
     """Run STT; if overall confidence is below RETRY_BELOW, retry with RETRY_LANGUAGE.
 
     When `enhance` is given, the retry uses the cleaned-up audio it returns. If the
     clean-up fails, the retry still runs on the original audio.
-    """
-    first = transcribe(wav_path)
-    first.setdefault("language", PRIMARY_LANGUAGE)
-    retry = {
-        "attempted": False,
-        "threshold": RETRY_BELOW,
-        "first_language": first["language"],
-        "first_confidence": first["confidence"],
-        "retry_language": None,
-        "retry_confidence": None,
-        "chosen_language": first["language"],
-        "reason": f"confidence {first['confidence']:.2f} >= {RETRY_BELOW}",
-        "retry_audio": None,
-    }
-    chosen = first
 
-    if first["transcript"] and first["confidence"] < RETRY_BELOW:
-        retry["attempted"] = True
-        retry["retry_language"] = RETRY_LANGUAGE
-        retry_path, retry["retry_audio"] = wav_path, "original"
+    With `parallel=True` the retry pass starts at the same time as the first pass
+    (speech-to-text is ~90% of a meeting's processing time, and most real recordings
+    score below 0.85). Its result is still only used when the first pass is below
+    RETRY_BELOW, so the decision is exactly the sequential one, about twice as fast.
+    """
+    def retry_pass() -> tuple[dict | None, str, Exception | None]:
+        path, audio = wav_path, "original"
         if enhance is not None:
             try:
-                retry_path, retry["retry_audio"] = enhance(wav_path), "enhanced"
+                path, audio = enhance(wav_path), "enhanced"
             except Exception:  # noqa: BLE001 - fall back to the original audio
                 pass
         try:
-            second = transcribe(retry_path, language=RETRY_LANGUAGE)
+            return transcribe(path, language=RETRY_LANGUAGE), audio, None
         except Exception as error:  # noqa: BLE001 - a failed retry must not fail the meeting
-            retry["reason"] = f"retry failed ({type(error).__name__}); kept {first['language']}"
-        else:
-            second.setdefault("language", RETRY_LANGUAGE)
-            retry["retry_confidence"] = second["confidence"]
-            if second["transcript"] and second["confidence"] > first["confidence"]:
-                chosen = second
-                retry["reason"] = (f"{RETRY_LANGUAGE} scored {second['confidence']:.2f} "
-                                   f"> {first['confidence']:.2f}")
+            return None, audio, error
+
+    pool = ThreadPoolExecutor(max_workers=1) if parallel else None
+    try:
+        early = pool.submit(retry_pass) if pool else None
+        first = transcribe(wav_path)
+        first.setdefault("language", PRIMARY_LANGUAGE)
+        retry = {
+            "attempted": False,
+            "threshold": RETRY_BELOW,
+            "first_language": first["language"],
+            "first_confidence": first["confidence"],
+            "retry_language": None,
+            "retry_confidence": None,
+            "chosen_language": first["language"],
+            "reason": f"confidence {first['confidence']:.2f} >= {RETRY_BELOW}",
+            "retry_audio": None,
+            "parallel": parallel,
+        }
+        chosen = first
+
+        if first["transcript"] and first["confidence"] < RETRY_BELOW:
+            retry["attempted"] = True
+            retry["retry_language"] = RETRY_LANGUAGE
+            second, retry["retry_audio"], error = early.result() if early else retry_pass()
+            if second is None:
+                retry["reason"] = f"retry failed ({type(error).__name__}); kept {first['language']}"
             else:
-                retry["reason"] = (f"{RETRY_LANGUAGE} scored {second['confidence']:.2f}, "
-                                   f"not better than {first['confidence']:.2f}")
-        retry["chosen_language"] = chosen["language"]
+                second.setdefault("language", RETRY_LANGUAGE)
+                retry["retry_confidence"] = second["confidence"]
+                if second["transcript"] and second["confidence"] > first["confidence"]:
+                    chosen = second
+                    retry["reason"] = (f"{RETRY_LANGUAGE} scored {second['confidence']:.2f} "
+                                       f"> {first['confidence']:.2f}")
+                else:
+                    retry["reason"] = (f"{RETRY_LANGUAGE} scored {second['confidence']:.2f}, "
+                                       f"not better than {first['confidence']:.2f}")
+            retry["chosen_language"] = chosen["language"]
+        elif early:
+            early.result()  # the pass ran alongside; wait so its audio file is not removed under it
+    finally:
+        if pool:
+            pool.shutdown(wait=False)
 
     return {**flag_low_confidence(chosen), "retry": retry}
 
@@ -227,3 +248,18 @@ def confidence_stats(owner_id: str | None = None) -> dict:
                          "avg_confidence": r(row["avg_confidence"])} for row in by_language],
         "recent": [dict(row) for row in recent],
     }
+
+
+def rows_for_owner(owner_id: str) -> list[dict]:
+    """Every logged transcription of one account (for "download my data")."""
+    with _lock, closing(_connect()) as db:
+        db.row_factory = sqlite3.Row
+        rows = db.execute("SELECT * FROM transcriptions WHERE owner_id = ? ORDER BY id", (owner_id,)).fetchall()
+    return [dict(row) for row in rows]
+
+
+def delete_owner_rows(owner_id: str) -> int:
+    with _lock, closing(_connect()) as db:
+        deleted = db.execute("DELETE FROM transcriptions WHERE owner_id = ?", (owner_id,)).rowcount
+        db.commit()
+    return deleted
