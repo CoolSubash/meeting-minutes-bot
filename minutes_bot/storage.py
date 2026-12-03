@@ -35,7 +35,11 @@ class MemoryStore:
         return True
 
     def get_user(self, user_id: str) -> dict | None:
-        return self.users.get(user_id)
+        user = self.users.get(user_id)
+        return dict(user) if user else None
+
+    def save_user(self, user: dict) -> None:
+        self.users[user["id"]] = dict(user)
 
     def save(self, meeting: dict) -> None:
         self.meetings[meeting["id"]] = meeting
@@ -87,6 +91,9 @@ class CosmosStore:
             return _public(self.users.read_item(user_id, partition_key=user_id))
         except CosmosResourceNotFoundError:
             return None
+
+    def save_user(self, user: dict) -> None:
+        self.users.upsert_item(user)
 
     def save(self, meeting: dict) -> None:
         self.container.upsert_item(meeting)

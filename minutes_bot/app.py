@@ -20,7 +20,8 @@ from flask import Flask, Response, jsonify, request, send_from_directory
 from opentelemetry import trace
 from werkzeug.exceptions import HTTPException, RequestEntityTooLarge
 
-from .auth import auth_bp, current_user_id
+from . import security
+from .auth import auth_bp, current_user_id, load_session_user, require_user
 from .build_info import build_info
 from .confidence import confidence_stats, log_transcription, transcribe_with_retry
 from .errors import PipelineError
@@ -55,6 +56,8 @@ app.config.update(
     SESSION_COOKIE_SECURE=bool(os.environ.get("WEBSITE_SITE_NAME")),
 )
 app.register_blueprint(auth_bp)
+security.install(app)
+app.before_request(load_session_user)
 
 PRIVATE_MEETING_FIELDS = {"id", "owner_id"}
 
@@ -136,6 +139,7 @@ def index():
 
 @app.post("/transcribe")
 def transcribe_endpoint():
+    require_user()
     upload, extension = audio_upload()
     with tempfile.TemporaryDirectory() as folder:
         return jsonify(transcribe_upload(upload, extension, folder))
@@ -143,6 +147,7 @@ def transcribe_endpoint():
 
 @app.post("/analyze")
 def analyze_endpoint():
+    require_user()
     body = request.get_json(silent=True) or {}
     text = body.get("text")
     if not isinstance(text, str) or not text.strip():
@@ -154,6 +159,8 @@ def analyze_endpoint():
 def process():
     audio_format = "unknown"
     try:
+        user = require_user()
+        security.check_and_hit("process_user", user["id"])
         upload, audio_format = audio_upload()
         title = (request.form.get("title") or "Untitled meeting").strip()[:120]
         meeting_date = parse_meeting_date(request.form.get("meeting_date"))
@@ -261,15 +268,16 @@ def public_meeting(meeting: dict) -> dict:
 
 def require_meeting(meeting_id: str) -> dict:
     """Return a meeting only to its owner; other callers see it as missing."""
+    user = require_user()
     meeting = get_store().get(meeting_id)
-    if meeting is None or meeting.get("owner_id") != current_user_id():
+    if meeting is None or meeting.get("owner_id") != user["id"]:
         raise PipelineError("Meeting not found.", 404)
     return meeting
 
 
 @app.get("/meetings")
 def list_meetings():
-    return jsonify({"meetings": get_store().list(current_user_id())})
+    return jsonify({"meetings": get_store().list(require_user()["id"])})
 
 
 @app.get("/meetings/<meeting_id>")

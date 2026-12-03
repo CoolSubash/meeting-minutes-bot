@@ -100,7 +100,7 @@ def test_failed_retry_does_not_fail_the_meeting():
 # ---------------------------------------------------------------- SQLite log and /stats
 
 @pytest.fixture
-def client(monkeypatch):
+def client(monkeypatch, signed_in):
     monkeypatch.delenv("COSMOS_ENDPOINT", raising=False)
     monkeypatch.delenv("COSMOS_KEY", raising=False)
     storage.reset_store()
@@ -110,7 +110,7 @@ def client(monkeypatch):
         "key_phrases": [], "entities": [], "sentiment": {"label": "neutral", "score": 0.9}})
     monkeypatch.setattr(app_module, "synthesize", lambda text, voice: {
         "summary_audio": "QUJD", "char_count": len(text), "voice": voice})
-    return app_module.app.test_client()
+    return signed_in(app_module.app.test_client())
 
 
 def post_audio(client):
@@ -155,5 +155,6 @@ def test_stats_aggregates_every_logged_transcription(client, monkeypatch):
 
 
 def test_stats_for_my_transcriptions_requires_sign_in(client):
-    response = client.get("/stats?scope=mine")
-    assert response.status_code == 401
+    assert client.get("/stats?scope=mine").status_code == 200
+    anonymous = app_module.app.test_client()
+    assert anonymous.get("/stats?scope=mine").status_code == 401
