@@ -112,13 +112,34 @@ def audio_upload() -> tuple:
     return upload, extension
 
 
-def parse_meeting_date(value: str | None) -> date:
-    if not value:
-        return datetime.now(timezone.utc).date()
+MAX_MEETING_AGE_DAYS = 30  # meetings are kept for 30 days, so older dates make no sense
+
+
+def today() -> date:
+    return datetime.now(timezone.utc).date()
+
+
+def _iso_date(value: str, name: str) -> date:
     try:
         return date.fromisoformat(value)
     except ValueError as error:
-        raise PipelineError("meeting_date must use the format YYYY-MM-DD.", 400) from error
+        raise PipelineError(f"{name} must use the format YYYY-MM-DD.", 400) from error
+
+
+def parse_meeting_date(value: str | None) -> date:
+    """A meeting date must be today or up to 30 days ago, never in the future.
+
+    One day of slack after today: the server runs on UTC, so a US evening is already
+    tomorrow here, and the browser's "today" must still be accepted.
+    """
+    if not value:
+        return today()
+    meeting_date = _iso_date(value, "meeting_date")
+    if meeting_date > today() + timedelta(days=1):
+        raise PipelineError("The meeting date can't be in the future.", 400)
+    if meeting_date < today() - timedelta(days=MAX_MEETING_AGE_DAYS):
+        raise PipelineError(f"The meeting date must be within the last {MAX_MEETING_AGE_DAYS} days.", 400)
+    return meeting_date
 
 
 def transcribe_upload(upload, extension: str, folder: str) -> dict:
@@ -282,8 +303,17 @@ def require_meeting(meeting_id: str) -> dict:
 def list_meetings():
     user = require_user()
     query = (request.args.get("q") or "").strip()[:MAX_QUERY] or None
-    meetings = get_store().list(user["id"], query)
-    return jsonify({"meetings": meetings, **({"query": query} if query else {})})
+    date_from = request.args.get("from") or None
+    date_to = request.args.get("to") or None
+    if date_from:
+        date_from = _iso_date(date_from, "from").isoformat()
+    if date_to:
+        date_to = _iso_date(date_to, "to").isoformat()
+    if date_from and date_to and date_from > date_to:
+        raise PipelineError("The start date must be on or before the end date.", 400)
+    meetings = get_store().list(user["id"], query, date_from, date_to)
+    filters = {key: value for key, value in (("query", query), ("from", date_from), ("to", date_to)) if value}
+    return jsonify({"meetings": meetings, **filters})
 
 
 MAX_NOTES = 5000

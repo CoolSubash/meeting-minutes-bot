@@ -57,9 +57,12 @@ class MemoryStore:
     def save(self, meeting: dict) -> None:
         self.meetings[meeting["id"]] = meeting
 
-    def list(self, owner_id: str | None = None, query: str | None = None) -> list[dict]:
+    def list(self, owner_id: str | None = None, query: str | None = None,
+             date_from: str | None = None, date_to: str | None = None) -> list[dict]:
         owned = [m for m in self.meetings.values() if m.get("owner_id") == owner_id
-                 and (not query or _matches(m, query))]
+                 and (not query or _matches(m, query))
+                 and (not date_from or m["meeting_date"] >= date_from)
+                 and (not date_to or m["meeting_date"] <= date_to)]
         ordered = sorted(owned, key=lambda m: m["meeting_date"], reverse=True)
         return [_summary(meeting) for meeting in ordered]
 
@@ -112,7 +115,8 @@ class CosmosStore:
     def save(self, meeting: dict) -> None:
         self.container.upsert_item(meeting)
 
-    def list(self, owner_id: str | None = None, query: str | None = None) -> list[dict]:
+    def list(self, owner_id: str | None = None, query: str | None = None,
+             date_from: str | None = None, date_to: str | None = None) -> list[dict]:
         owner_filter = "c.owner_id = @owner_id" if owner_id else "NOT IS_DEFINED(c.owner_id)"
         parameters = [{"name": "@owner_id", "value": owner_id}] if owner_id else []
         search = ""
@@ -124,6 +128,13 @@ class CosmosStore:
                       " OR EXISTS(SELECT VALUE i FROM i IN c.action_items"
                       " WHERE CONTAINS(i.task, @q, true) OR CONTAINS(i.owner, @q, true)))")
             parameters.append({"name": "@q", "value": query})
+        # Dates are stored as YYYY-MM-DD, so string comparison is date order.
+        if date_from:
+            search += " AND c.meeting_date >= @from"
+            parameters.append({"name": "@from", "value": date_from})
+        if date_to:
+            search += " AND c.meeting_date <= @to"
+            parameters.append({"name": "@to", "value": date_to})
         fields = ", ".join("c." + field for field in SUMMARY_FIELDS)
         sql = f"SELECT {fields} FROM c WHERE {owner_filter}{search} ORDER BY c.meeting_date DESC"
         items = self.container.query_items(sql, parameters=parameters, enable_cross_partition_query=True)

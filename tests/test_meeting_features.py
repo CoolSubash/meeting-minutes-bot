@@ -24,9 +24,13 @@ def client(monkeypatch, signed_in):
     return signed_in(app_module.app.test_client())
 
 
-def make_meeting(client, title="Sprint planning"):
-    data = {"audio": (io.BytesIO(b"audio"), "m.wav"), "title": title, "meeting_date": "2026-12-02"}
-    return client.post("/process", data=data, content_type="multipart/form-data").get_json()
+def upload(client, title="Sprint planning", meeting_date="2026-12-02"):
+    data = {"audio": (io.BytesIO(b"audio"), "m.wav"), "title": title, "meeting_date": meeting_date}
+    return client.post("/process", data=data, content_type="multipart/form-data")
+
+
+def make_meeting(client, title="Sprint planning", meeting_date="2026-12-02"):
+    return upload(client, title, meeting_date).get_json()
 
 
 def test_search_finds_title_owner_task_and_notes(client):
@@ -100,3 +104,40 @@ def test_markdown_export_includes_notes_and_done(client):
     client.patch(f"/meetings/{meeting['meeting_id']}", json={"notes": "Ask about staging", "action_items": items})
     md = client.get(f"/meetings/{meeting['meeting_id']}/export?format=md").get_data(as_text=True)
     assert "## Notes" in md and "Ask about staging" in md and "| Done |" in md
+
+
+# ---------------------------------------------------------------- meeting date rules (today is 2026-12-03)
+
+@pytest.mark.parametrize("meeting_date", ["2026-12-03", "2026-12-04", "2026-11-03"])
+def test_today_tomorrow_for_time_zones_and_30_days_back_are_allowed(client, meeting_date):
+    assert upload(client, meeting_date=meeting_date).status_code == 200
+
+
+@pytest.mark.parametrize("meeting_date,message", [
+    ("2026-12-05", "future"), ("2027-01-01", "future"), ("2026-11-02", "30 days"), ("12/03/2026", "YYYY-MM-DD")])
+def test_future_too_old_or_badly_formatted_dates_are_rejected(client, meeting_date, message):
+    response = upload(client, meeting_date=meeting_date)
+    assert response.status_code == 400 and message in response.get_json()["error"]
+
+
+# ---------------------------------------------------------------- date filter
+
+def test_meetings_can_be_filtered_by_date_range(client):
+    early = make_meeting(client, "Kickoff", "2026-11-10")
+    middle = make_meeting(client, "Design review", "2026-11-25")
+    late = make_meeting(client, "Retro", "2026-12-03")
+
+    def ids(params):
+        return [m["meeting_id"] for m in client.get(f"/meetings?{params}").get_json()["meetings"]]
+
+    assert ids("from=2026-11-20") == [late["meeting_id"], middle["meeting_id"]]
+    assert ids("to=2026-11-25") == [middle["meeting_id"], early["meeting_id"]]
+    assert ids("from=2026-11-25&to=2026-11-25") == [middle["meeting_id"]]
+    assert ids("from=2026-11-01&to=2026-12-03&q=retro") == [late["meeting_id"]]
+    body = client.get("/meetings?from=2026-11-20&to=2026-12-01").get_json()
+    assert (body["from"], body["to"]) == ("2026-11-20", "2026-12-01")
+
+
+@pytest.mark.parametrize("params", ["from=yesterday", "to=2026-13-01", "from=2026-12-03&to=2026-12-01"])
+def test_bad_date_filters_are_rejected(client, params):
+    assert client.get(f"/meetings?{params}").status_code == 400

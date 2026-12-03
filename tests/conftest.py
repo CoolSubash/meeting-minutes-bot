@@ -45,3 +45,11 @@ def _no_real_audio_cleanup(monkeypatch):
     """Tests fake the audio files, so skip the ffmpeg clean-up used by the Part H retry."""
     from minutes_bot import app as app_module
     monkeypatch.setattr(app_module, "enhance_audio", lambda path: path)
+
+
+@pytest.fixture(autouse=True)
+def _fixed_today(monkeypatch):
+    """Meeting dates must be within the last 30 days, so pin "today" for stable tests."""
+    from datetime import date
+    from minutes_bot import app as app_module
+    monkeypatch.setattr(app_module, "today", lambda: date(2026, 12, 3))

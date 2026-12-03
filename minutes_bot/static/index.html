@@ -277,6 +277,60 @@
   .toast svg { flex:none; width:18px; height:18px; color:#8fd3b6; }
   @keyframes toast-in { from { opacity:0; transform:translate(-50%,12px); } }
 
+  /* Pages and navigation */
+  .nav { display:flex; gap:4px; padding:4px; border-radius:10px; background:var(--sunken); }
+  .nav a { display:inline-flex; align-items:center; gap:6px; min-height:36px; padding:0 14px; border-radius:7px; color:var(--muted); font-size:14px; font-weight:600; text-decoration:none; white-space:nowrap; }
+  .nav a:hover { color:var(--ink); }
+  .nav a[aria-current="page"] { background:var(--card); color:var(--ink); box-shadow:0 1px 3px rgba(27,36,34,.14); }
+  .nav-count { min-width:20px; padding:0 6px; border-radius:999px; background:var(--accent-soft); color:var(--accent-dark); font-size:12px; line-height:20px; text-align:center; }
+  .page { max-width:960px; margin:0 auto; padding:28px 24px 64px; }
+  .page-head { display:flex; flex-wrap:wrap; align-items:flex-end; justify-content:space-between; gap:16px; margin-bottom:20px; }
+  .page-title { font:500 32px/1.15 var(--serif); }
+  .back-link { display:inline-flex; align-items:center; gap:6px; margin-bottom:14px; color:var(--accent); font-size:14px; font-weight:600; text-decoration:none; }
+  .back-link:hover { text-decoration:underline; }
+  .see-all { display:block; margin:8px 6px 0; padding:10px; border-radius:9px; color:var(--accent); font-size:14px; font-weight:600; text-align:center; text-decoration:none; }
+  .see-all:hover { background:var(--accent-soft); }
+
+  /* My meetings: filters and list */
+  .filters { display:grid; gap:14px; padding:18px; }
+  .search.big { margin:0; }
+  .search.big input { height:46px; padding-left:40px; font-size:15px; }
+  .search.big svg { top:14px; left:13px; width:18px; height:18px; }
+  .filter-row { display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; }
+  .chip-btn { min-height:34px; padding:0 14px; border:1px solid var(--line-strong); border-radius:999px; background:var(--card); color:var(--ink); font-size:13px; font-weight:600; cursor:pointer; }
+  .chip-btn:hover { border-color:var(--accent); }
+  .chip-btn[aria-pressed="true"] { border-color:var(--accent); background:var(--accent); color:#fff; }
+  .custom-range { display:flex; flex-wrap:wrap; align-items:center; gap:8px; font-size:13px; color:var(--muted); }
+  .custom-range input { height:34px; padding:0 8px; border:1px solid var(--line-strong); border-radius:8px; background:#fff; }
+  .date-group { margin-top:22px; }
+  .date-group h2 { margin:0 0 8px 4px; color:var(--muted); font-size:13px; font-weight:700; letter-spacing:.03em; text-transform:uppercase; }
+  .meeting-list { display:grid; gap:8px; margin:0; padding:0; list-style:none; }
+  .meeting-row { display:flex; align-items:center; gap:6px; border:1px solid var(--line); border-radius:12px; background:var(--card); box-shadow:var(--shadow); transition:border-color .15s,transform .15s; }
+  .meeting-row:hover { border-color:var(--accent); }
+  .meeting-row.leaving { opacity:0; transform:translateX(12px); transition:opacity .25s,transform .25s; }
+  .meeting-open { display:flex; flex:1; align-items:center; gap:14px; min-width:0; padding:14px 16px; border:0; border-radius:12px; background:transparent; text-align:left; cursor:pointer; }
+  .meeting-date { flex:none; display:grid; place-items:center; width:48px; height:52px; border-radius:10px; background:var(--accent-soft); color:var(--accent-dark); line-height:1.05; }
+  .meeting-date b { font:600 19px var(--serif); }
+  .meeting-date span { font-size:11px; font-weight:700; text-transform:uppercase; }
+  .meeting-main { min-width:0; }
+  .meeting-main strong { display:block; overflow:hidden; font-size:16px; text-overflow:ellipsis; white-space:nowrap; }
+  .meeting-meta { display:flex; flex-wrap:wrap; gap:4px 12px; margin-top:3px; color:var(--muted); font-size:13px; }
+  .meeting-arrow { margin-left:auto; color:var(--faint); font-size:20px; }
+  .empty-state { display:grid; justify-items:center; gap:10px; margin-top:20px; padding:40px 24px; text-align:center; }
+  .empty-state .panel-icon { margin:0; }
+  .empty-state h2 { font:500 22px var(--serif); }
+  .empty-state p { max-width:26em; color:var(--muted); }
+  input[type=date]:disabled { background:var(--sunken); color:var(--muted); cursor:not-allowed; }
+  @media (max-width:640px) {
+    .topbar-inner { flex-wrap:wrap; padding:8px 16px; }
+    .nav { order:3; width:100%; }
+    .nav a { flex:1; justify-content:center; }
+    .page { padding:16px 16px 48px; }
+    .page-title { font-size:26px; }
+    .meeting-date { width:42px; height:46px; }
+  }
+
   /* Confirmation pop-up (replaces the browser's confirm box) */
   dialog.confirm { width:min(440px,calc(100vw - 32px)); text-align:center; }
   dialog.confirm[open] { animation:pop-in .18s ease-out; }
@@ -454,6 +508,10 @@
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4M9 6v12M14 9v6M19 7v10"/></svg></span>Meeting Minutes Bot</div>
+      <nav class="nav" aria-label="Main">
+        <a href="#/new" data-nav="new">New meeting</a>
+        <a href="#/meetings" data-nav="meetings">My meetings <span id="nav-count" class="nav-count" hidden></span></a>
+      </nav>
       <div class="account">
         <button id="account-open" class="account-btn" type="button" aria-haspopup="dialog" title="Your account">
           <span id="avatar" class="avatar" aria-hidden="true"></span>
@@ -464,14 +522,15 @@
     </div>
   </header>
 
-  <main class="workspace">
+  <main id="view-new" class="workspace">
     <div class="column">
       <section class="card" aria-labelledby="new-heading">
         <h1 id="new-heading" class="card-title">New meeting</h1>
         <p class="card-sub">Add a recording of up to 3 minutes.</p>
         <div class="fields">
           <label class="field">Title <input id="title" maxlength="120" placeholder="Sprint planning"></label>
-          <label class="field">Meeting date <input id="date" type="date"></label>
+          <label class="field">Meeting date <input id="date" type="date" required aria-describedby="date-hint">
+            <span id="date-hint" class="hint" style="display:block">Today or up to 30 days ago.</span></label>
           <label class="field">Recap voice
             <select id="voice">
               <option value="en-US-JennyNeural">Jenny (friendly)</option>
@@ -495,64 +554,103 @@
         <p id="status" role="status"></p>
       </section>
 
-      <section id="results" class="card" aria-labelledby="results-title" hidden>
-        <div class="result-head">
-          <div>
-            <div class="title-row">
-              <h2 id="results-title" class="card-title"></h2>
-              <button id="rename" class="icon-btn plain" type="button" aria-label="Rename meeting" title="Rename">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></svg>
-              </button>
-            </div>
-            <p id="result-meta" class="card-sub"></p>
-          </div>
-          <div class="actions">
-            <a id="export-md" class="btn">Download notes</a>
-            <button id="calendar-open" class="btn btn-primary" type="button" style="min-height:40px;font-size:14px">Add to calendar</button>
-          </div>
-        </div>
-        <audio id="player" controls hidden aria-label="Spoken recap"></audio>
-        <div class="stats">
-          <div class="stat"><b id="stat-decisions"></b><span>Decisions</span></div>
-          <div class="stat"><b id="stat-items"></b><span>Action items</span></div>
-          <div class="stat"><b id="stat-review"></b><span>Need review</span></div>
-          <div class="stat" hidden><b id="stat-done"></b><span>Done</span></div>
-          <div class="stat"><b id="stat-confidence"></b><span>Confidence</span></div>
-        </div>
-        <p id="quality-note" class="quality-note" hidden></p>
-        <div class="block"><h3>Decisions</h3><ul id="decisions" class="decisions"></ul></div>
-        <div class="block">
-          <div class="block-head">
-            <h3>Action items <span id="items-progress" class="save-state"></span></h3>
-            <div class="actions">
-              <button id="items-edit" class="btn btn-sm" type="button">Edit</button>
-              <button id="items-add" class="btn btn-sm" type="button" hidden>Add item</button>
-              <button id="items-cancel" class="btn btn-sm" type="button" hidden>Cancel</button>
-              <button id="items-save" class="btn btn-sm btn-primary" type="button" hidden style="min-height:32px;font-size:13px">Save changes</button>
-            </div>
-          </div>
-          <p id="items-empty" class="empty" hidden>No action items found. Use Edit to add one.</p>
-          <div id="items-wrap" class="table-wrap"><table id="items-table"><thead><tr><th><span class="sr-only">Done</span></th><th>Task</th><th>Owner</th><th>Due</th><th>Status</th></tr></thead><tbody id="items"></tbody></table></div>
-        </div>
-        <div class="block">
-          <div class="block-head"><h3><label for="notes">Quick notes</label></h3><span id="notes-state" class="save-state" aria-live="polite"></span></div>
-          <textarea id="notes" class="notes" maxlength="5000" placeholder="Anything to remember: follow-ups, links, context. Saved automatically."></textarea>
-        </div>
-        <details id="transcript-details"><summary id="transcript-summary">Transcript</summary><div class="detail-body"><p id="transcript"></p></div></details>
-        <details><summary>Key phrases</summary><div class="detail-body"><div id="phrases" class="tags"></div></div></details>
-        <details><summary>Names, dates, and other entities</summary><div class="detail-body table-wrap"><table><thead><tr><th>Text</th><th>Type</th><th>Confidence</th></tr></thead><tbody id="entities"></tbody></table></div></details>
-      </section>
     </div>
 
     <aside class="card history" aria-labelledby="history-heading">
-      <h2 id="history-heading" class="card-title">Your meetings</h2>
-      <div class="search" role="search">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <input id="search" type="search" maxlength="100" placeholder="Search titles, people, tasks, notes" aria-label="Search your meetings">
-      </div>
+      <h2 id="history-heading" class="card-title">Recent meetings</h2>
       <ul id="history"></ul>
       <p id="history-empty" hidden>Your saved meetings will appear here.</p>
+      <a class="see-all" href="#/meetings">See all and search →</a>
     </aside>
+  </main>
+
+  <main id="view-meeting" class="page" hidden>
+    <a class="back-link" href="#/meetings">← All meetings</a>
+      <section id="results" class="card" aria-labelledby="results-title" hidden>
+      <div class="result-head">
+        <div>
+          <div class="title-row">
+            <h2 id="results-title" class="card-title"></h2>
+            <button id="rename" class="icon-btn plain" type="button" aria-label="Rename meeting" title="Rename">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></svg>
+            </button>
+          </div>
+          <p id="result-meta" class="card-sub"></p>
+        </div>
+        <div class="actions">
+          <a id="export-md" class="btn">Download notes</a>
+          <button id="meeting-delete" class="btn btn-danger" type="button">Delete</button>
+          <button id="calendar-open" class="btn btn-primary" type="button" style="min-height:40px;font-size:14px">Add to calendar</button>
+        </div>
+      </div>
+      <audio id="player" controls hidden aria-label="Spoken recap"></audio>
+      <div class="stats">
+        <div class="stat"><b id="stat-decisions"></b><span>Decisions</span></div>
+        <div class="stat"><b id="stat-items"></b><span>Action items</span></div>
+        <div class="stat"><b id="stat-review"></b><span>Need review</span></div>
+        <div class="stat" hidden><b id="stat-done"></b><span>Done</span></div>
+        <div class="stat"><b id="stat-confidence"></b><span>Confidence</span></div>
+      </div>
+      <p id="quality-note" class="quality-note" hidden></p>
+      <div class="block"><h3>Decisions</h3><ul id="decisions" class="decisions"></ul></div>
+      <div class="block">
+        <div class="block-head">
+          <h3>Action items <span id="items-progress" class="save-state"></span></h3>
+          <div class="actions">
+            <button id="items-edit" class="btn btn-sm" type="button">Edit</button>
+            <button id="items-add" class="btn btn-sm" type="button" hidden>Add item</button>
+            <button id="items-cancel" class="btn btn-sm" type="button" hidden>Cancel</button>
+            <button id="items-save" class="btn btn-sm btn-primary" type="button" hidden style="min-height:32px;font-size:13px">Save changes</button>
+          </div>
+        </div>
+        <p id="items-empty" class="empty" hidden>No action items found. Use Edit to add one.</p>
+        <div id="items-wrap" class="table-wrap"><table id="items-table"><thead><tr><th><span class="sr-only">Done</span></th><th>Task</th><th>Owner</th><th>Due</th><th>Status</th></tr></thead><tbody id="items"></tbody></table></div>
+      </div>
+      <div class="block">
+        <div class="block-head"><h3><label for="notes">Quick notes</label></h3><span id="notes-state" class="save-state" aria-live="polite"></span></div>
+        <textarea id="notes" class="notes" maxlength="5000" placeholder="Anything to remember: follow-ups, links, context. Saved automatically."></textarea>
+      </div>
+      <details id="transcript-details"><summary id="transcript-summary">Transcript</summary><div class="detail-body"><p id="transcript"></p></div></details>
+      <details><summary>Key phrases</summary><div class="detail-body"><div id="phrases" class="tags"></div></div></details>
+      <details><summary>Names, dates, and other entities</summary><div class="detail-body table-wrap"><table><thead><tr><th>Text</th><th>Type</th><th>Confidence</th></tr></thead><tbody id="entities"></tbody></table></div></details>
+    </section>
+  </main>
+
+  <main id="view-list" class="page" hidden>
+    <div class="page-head">
+      <div>
+        <h1 class="page-title">My meetings</h1>
+        <p id="list-summary" class="card-sub"></p>
+      </div>
+      <a class="btn btn-primary" href="#/new" style="min-height:42px;font-size:14px">+ New meeting</a>
+    </div>
+    <section class="card filters" aria-label="Search and filter">
+      <div class="search big" role="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="list-search" type="search" maxlength="100" placeholder="Search titles, people, tasks, notes and transcripts" aria-label="Search your meetings">
+      </div>
+      <div class="filter-row">
+        <div class="chips" role="group" aria-label="Date range">
+          <button class="chip-btn" type="button" data-range="all" aria-pressed="true">All time</button>
+          <button class="chip-btn" type="button" data-range="today" aria-pressed="false">Today</button>
+          <button class="chip-btn" type="button" data-range="7" aria-pressed="false">Last 7 days</button>
+          <button class="chip-btn" type="button" data-range="30" aria-pressed="false">Last 30 days</button>
+          <button class="chip-btn" type="button" data-range="custom" aria-pressed="false">Pick dates</button>
+        </div>
+        <div id="custom-range" class="custom-range" hidden>
+          <label>From <input id="list-from" type="date"></label>
+          <label>to <input id="list-to" type="date"></label>
+        </div>
+        <button id="list-clear" class="link-btn" type="button" hidden>Clear filters</button>
+      </div>
+    </section>
+    <div id="list-groups" aria-live="polite"></div>
+    <section id="list-empty" class="card empty-state" hidden>
+      <span class="panel-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span>
+      <h2 id="list-empty-title"></h2>
+      <p id="list-empty-text"></p>
+      <button id="list-empty-action" class="btn" type="button"></button>
+    </section>
   </main>
   <footer id="build-footer" class="build-footer" hidden></footer>
 </div>
@@ -756,6 +854,16 @@ async function busy(button, label, work) {
   try { return await work(); } finally { button.disabled = false; button.textContent = original; }
 }
 
+/* ---------- dates in the user's own time zone */
+const localISO = (d = new Date()) => d.toLocaleDateString("en-CA");  // YYYY-MM-DD
+function daysAgoISO(days) { const d = new Date(); d.setDate(d.getDate() - days); return localISO(d); }
+function dayLabel(iso) {
+  if (iso === localISO()) return "Today";
+  if (iso === daysAgoISO(1)) return "Yesterday";
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+}
+
 /* ---------- sign in, sign up, forgot and reset */
 const PANELS = ["main", "forgot", "sent", "checking", "expired", "reset"];
 function showPanel(name) {
@@ -927,13 +1035,12 @@ $("signout").addEventListener("click", async () => {
 
 function showWorkspace(user) {
   currentUser = user;
+  setTimeout(route);
   $("auth-view").hidden = true;
   $("app-view").hidden = false;
   $("user-name").textContent = user.name;
   $("user-email").textContent = user.email;
   $("avatar").textContent = user.name.trim().charAt(0).toUpperCase();
-  window.scrollTo(0, 0);
-  loadHistory();
 }
 
 /* ---------- account dialog */
@@ -994,7 +1101,43 @@ $("signout-all").addEventListener("click", async () => {
 function setStatus(message, state = "") { $("status").textContent = message; $("status").className = state; }
 function refreshSubmit() { $("submit").disabled = !(recordedBlob || $("file").files.length); }
 function clock(seconds) { return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`; }
-$("date").value = new Date().toLocaleDateString("en-CA");
+/* Meeting date: a live recording is always today; an upload can be today or up to
+   30 days back (meetings are kept 30 days). Never in the future. The server checks too. */
+const MAX_AGE_DAYS = 30;
+function setDateMode(mode) {
+  const date = $("date");
+  date.max = localISO();
+  date.min = daysAgoISO(MAX_AGE_DAYS);
+  if (mode === "record") {
+    date.value = localISO();
+    date.disabled = true;
+    $("date-hint").textContent = "Recorded now, so the date is today.";
+  } else {
+    date.disabled = false;
+    if (!date.value || date.value > date.max || date.value < date.min) date.value = localISO();
+    $("date-hint").textContent = `Today or up to ${MAX_AGE_DAYS} days ago.`;
+  }
+}
+function dateProblem() {
+  const date = $("date");
+  if (!date.value) return "Pick the meeting date.";
+  if (date.value > date.max) return "The meeting date can't be in the future.";
+  if (date.value < date.min) return `Pick a date within the last ${MAX_AGE_DAYS} days.`;
+  return "";
+}
+function resetCapture() {
+  recordedBlob = null;
+  $("file").value = "";
+  $("title").value = "";
+  $("file-name").textContent = "Choose or drop a file";
+  $("file-tile").classList.remove("selected");
+  $("record").classList.remove("selected");
+  $("record-label").textContent = "Record now";
+  $("timer").textContent = "Use your microphone";
+  setDateMode("upload");
+  refreshSubmit();
+}
+setDateMode("upload");
 
 $("record").addEventListener("click", async () => {
   if (recorder && recorder.state === "recording") { recorder.stop(); return; }
@@ -1019,6 +1162,7 @@ $("record").addEventListener("click", async () => {
     };
     recorder.start();
     setStatus("");
+    setDateMode("record");
     $("record").classList.remove("selected");
     $("record").classList.add("recording");
     $("record-label").textContent = "Stop recording";
@@ -1037,6 +1181,7 @@ $("file").addEventListener("change", () => {
   $("file-tile").classList.toggle("selected", Boolean(file));
   $("file-name").textContent = file ? file.name : "Choose or drop a file";
   if (file) {
+    setDateMode("upload");
     recordedBlob = null;
     $("record").classList.remove("selected");
     $("record-label").textContent = "Record now";
@@ -1051,6 +1196,10 @@ $("submit").addEventListener("click", async () => {
     form.append("audio", recordedBlob, `recording.${extension}`);
   } else {
     form.append("audio", $("file").files[0]);
+  }
+  if (!recordedBlob) {
+    const problem = dateProblem();
+    if (problem) { setStatus(problem, "error"); $("date").focus(); return; }
   }
   form.append("title", $("title").value);
   form.append("meeting_date", $("date").value);
@@ -1067,9 +1216,11 @@ $("submit").addEventListener("click", async () => {
   try {
     const meeting = await api("/process", { method: "POST", body: form });
     showMeeting(meeting);
-    setStatus("Your minutes are ready.");
-    $("search").value = "";
-    loadHistory();
+    setStatus("");
+    resetCapture();
+    location.hash = `#/meetings/${encodeURIComponent(meeting.meeting_id)}`;
+    toast("Your minutes are ready", { success: true });
+    loadRecent();
   } catch (error) {
     setStatus(error.message, "error");
   } finally {
@@ -1115,8 +1266,7 @@ function showMeeting(meeting, { scroll = true } = {}) {
     cell(row, entity.text); cell(row, entity.category); cell(row, `${Math.round(entity.confidence * 100)}%`);
     return row;
   }));
-  markActiveMeeting();
-  if (scroll) $("results").scrollIntoView({ behavior: "smooth", block: "start" });
+
 }
 
 function renderItems() {
@@ -1185,7 +1335,7 @@ async function saveItems(items) {
 }
 async function toggleDone(itemId, done) {
   const items = current.action_items.map(item => item.id === itemId ? { ...item, done } : item);
-  try { await saveItems(items); renderItems(); toast(done ? "Marked done" : "Marked not done"); loadHistory(); }
+  try { await saveItems(items); renderItems(); toast(done ? "Marked done" : "Marked not done"); refreshMeetings(); }
   catch (error) { toast(error.message); renderItems(); }
 }
 $("items-edit").addEventListener("click", () => {
@@ -1206,7 +1356,7 @@ $("items-save").addEventListener("click", () => busy($("items-save"), "Saving...
     editingItems = null;
     renderItems();
     toast("Action items saved", { success: true });
-    loadHistory();
+    refreshMeetings();
   } catch (error) { toast(error.message); }
 }));
 
@@ -1232,7 +1382,7 @@ $("rename").addEventListener("click", () => {
       current = { ...current, ...updated, summary_audio: current.summary_audio };
       heading.textContent = current.title;
       toast("Renamed", { success: true });
-      loadHistory();
+      refreshMeetings();
     } catch (error) { toast(error.message); }
   };
   input.addEventListener("keydown", event => {
@@ -1253,7 +1403,7 @@ $("notes").addEventListener("input", () => {
       await sendJson(`/meetings/${encodeURIComponent(meetingId)}`, "PATCH", { notes });
       if (current && current.meeting_id === meetingId) current.notes = notes;
       $("notes-state").textContent = "Saved";
-      loadHistory();
+      refreshMeetings();
     } catch (error) { $("notes-state").textContent = error.message; }
   }, 800);
 });
@@ -1338,16 +1488,152 @@ $("calendar-ics").addEventListener("click", () => busy($("calendar-ics"), "Savin
   } catch (error) { showError("calendar-error", error.message); }
 }));
 
-/* ---------- history and search */
-function markActiveMeeting() {
-  document.querySelectorAll(".history-item").forEach(item => {
-    item.classList.toggle("active", Boolean(current) && item.dataset.id === current.meeting_id);
+/* ---------- pages: #/new, #/meetings, #/meetings/<id> */
+function showView(name) {
+  ["new", "list", "meeting"].forEach(view => { $(`view-${view}`).hidden = view !== name; });
+  document.querySelectorAll("[data-nav]").forEach(link => {
+    const active = (name === "new" && link.dataset.nav === "new") || (name !== "new" && link.dataset.nav === "meetings");
+    if (active) link.setAttribute("aria-current", "page"); else link.removeAttribute("aria-current");
   });
 }
-async function openMeeting(meetingId) {
-  try { showMeeting(await api(`/meetings/${encodeURIComponent(meetingId)}`)); }
-  catch (error) { toast(error.message); }
+async function route() {
+  if (!currentUser) return;
+  const hash = location.hash || "#/new";
+  if (hash.startsWith("#/meetings/")) {
+    const id = decodeURIComponent(hash.slice("#/meetings/".length));
+    showView("meeting");
+    if (!current || current.meeting_id !== id) {
+      $("results").hidden = true;
+      try { showMeeting(await api(`/meetings/${encodeURIComponent(id)}`)); }
+      catch (error) { toast(error.message); location.hash = "#/meetings"; return; }
+    }
+    document.title = `${current.title} · Meeting Minutes Bot`;
+  } else if (hash === "#/meetings") {
+    showView("list");
+    document.title = "My meetings · Meeting Minutes Bot";
+    loadList();
+  } else {
+    showView("new");
+    document.title = "Meeting Minutes Bot";
+    loadRecent();
+  }
+  window.scrollTo(0, 0);
 }
+window.addEventListener("hashchange", route);
+function openMeeting(meetingId) { location.hash = `#/meetings/${encodeURIComponent(meetingId)}`; }
+function refreshMeetings() { loadRecent(); if (!$("view-list").hidden) loadList(); }
+
+/* one meeting row, used on the list page and in the recent sidebar */
+function meetingRow(meeting, compact) {
+  const item = element("li", compact ? "history-item" : "meeting-row");
+  item.dataset.id = meeting.meeting_id;
+  const open = element("button", compact ? "history-open" : "meeting-open");
+  open.type = "button";
+  open.addEventListener("click", () => openMeeting(meeting.meeting_id));
+  const title = element("strong", "", meeting.title);
+  if (meeting.has_notes) { const dot = element("span", "note-dot"); dot.title = "Has notes"; title.append(dot); }
+  if (compact) {
+    open.append(title, element("span", "", `${formatDate(meeting.meeting_date)} · ${plural(meeting.action_item_count, "task")}`));
+  } else {
+    const [y, m, d] = meeting.meeting_date.split("-").map(Number);
+    const badge = element("span", "meeting-date");
+    badge.setAttribute("aria-hidden", "true");
+    badge.append(element("b", "", String(d)), element("span", "", new Date(y, m - 1, d).toLocaleDateString("en-US", { month: "short" })));
+    const main = element("span", "meeting-main");
+    const meta = element("span", "meeting-meta");
+    meta.append(element("span", "", plural(meeting.action_item_count, "action item")), element("span", "", plural(meeting.decision_count, "decision")));
+    if (meeting.has_notes) meta.append(element("span", "", "Notes"));
+    main.append(title, meta);
+    open.append(badge, main, element("span", "meeting-arrow", "›"));
+  }
+  const remove = element("button", "icon-btn");
+  remove.type = "button";
+  remove.innerHTML = TRASH_ICON;
+  remove.setAttribute("aria-label", `Delete ${meeting.title}`);
+  remove.title = "Delete";
+  remove.addEventListener("click", () => removeMeeting(meeting));
+  item.append(open, remove);
+  return item;
+}
+
+async function loadRecent() {
+  try {
+    const { meetings } = await api("/meetings");
+    $("nav-count").textContent = meetings.length;
+    $("nav-count").hidden = meetings.length === 0;
+    $("history-empty").hidden = meetings.length > 0;
+    fill("history", meetings.slice(0, 5).map(meeting => meetingRow(meeting, true)));
+  } catch (error) { toast(error.message); }
+}
+
+/* ---------- My meetings page: search and date filters */
+let dateRange = "all";
+function rangeDates() {
+  if (dateRange === "today") return [localISO(), localISO()];
+  if (dateRange === "7") return [daysAgoISO(6), localISO()];
+  if (dateRange === "30") return [daysAgoISO(29), localISO()];
+  if (dateRange === "custom") return [$("list-from").value, $("list-to").value];
+  return ["", ""];
+}
+function setRange(range) {
+  dateRange = range;
+  document.querySelectorAll("[data-range]").forEach(chip => chip.setAttribute("aria-pressed", String(chip.dataset.range === range)));
+  $("custom-range").hidden = range !== "custom";
+  if (range === "custom") {
+    if (!$("list-from").value) $("list-from").value = daysAgoISO(13);
+    if (!$("list-to").value) $("list-to").value = localISO();
+  }
+  loadList();
+}
+document.querySelectorAll("[data-range]").forEach(chip => chip.addEventListener("click", () => setRange(chip.dataset.range)));
+["list-from", "list-to"].forEach(id => $(id).addEventListener("change", loadList));
+$("list-search").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(loadList, 250); });
+function clearFilters() { $("list-search").value = ""; $("list-from").value = ""; $("list-to").value = ""; setRange("all"); }
+$("list-clear").addEventListener("click", clearFilters);
+
+let listRequest = 0;
+async function loadList() {
+  const query = $("list-search").value.trim();
+  const [from, to] = rangeDates();
+  const filtered = Boolean(query || from || to);
+  $("list-clear").hidden = !filtered;
+  const params = new URLSearchParams();
+  if (query) params.set("q", query);
+  if (from) params.set("from", from);
+  if (to) params.set("to", to);
+  const request = ++listRequest;
+  try {
+    const { meetings } = await api(`/meetings${params.toString() ? "?" + params : ""}`);
+    if (request !== listRequest) return;  // a newer search already answered
+    const when = { all: "", today: " today", 7: " in the last 7 days", 30: " in the last 30 days",
+                   custom: from && to ? ` from ${formatDate(from)} to ${formatDate(to)}` : "" }[dateRange];
+    $("list-summary").textContent = `${plural(meetings.length, "meeting")}${when}${query ? ` matching "${query}"` : ""}`;
+
+    const groups = new Map();
+    meetings.forEach(meeting => {
+      if (!groups.has(meeting.meeting_date)) groups.set(meeting.meeting_date, []);
+      groups.get(meeting.meeting_date).push(meeting);
+    });
+    fill("list-groups", [...groups].map(([day, items]) => {
+      const group = element("section", "date-group");
+      const list = element("ul", "meeting-list");
+      list.append(...items.map(meeting => meetingRow(meeting, false)));
+      group.append(element("h2", "", dayLabel(day)), list);
+      return group;
+    }));
+
+    $("list-empty").hidden = meetings.length > 0;
+    if (!meetings.length) {
+      $("list-empty-title").textContent = filtered ? "No meetings match" : "No meetings yet";
+      $("list-empty-text").textContent = filtered
+        ? "Try another word, or widen the date range."
+        : "Record or upload your first meeting and it will show up here.";
+      $("list-empty-action").textContent = filtered ? "Clear filters" : "Create your first meeting";
+      $("list-empty-action").onclick = filtered ? clearFilters : () => { location.hash = "#/new"; };
+    }
+  } catch (error) { toast(error.message); }
+}
+
 async function removeMeeting(meeting) {
   const details = [formatDate(meeting.meeting_date), plural(meeting.action_item_count, "action item")];
   if (meeting.has_notes) details.push("has notes");
@@ -1362,39 +1648,19 @@ async function removeMeeting(meeting) {
     action: () => api(`/meetings/${encodeURIComponent(meeting.meeting_id)}`, { method: "DELETE" }),
   });
   if (!deleted) return;
-  if (current && current.meeting_id === meeting.meeting_id) { current = null; $("results").hidden = true; }
-  const row = document.querySelector(`.history-item[data-id="${CSS.escape(meeting.meeting_id)}"]`);
-  if (row) { row.classList.add("leaving"); await new Promise(done => setTimeout(done, 250)); }
+  const rows = document.querySelectorAll(`[data-id="${CSS.escape(meeting.meeting_id)}"]`);
+  rows.forEach(row => row.classList.add("leaving"));
+  if (rows.length) await new Promise(done => setTimeout(done, 250));
   toast(`"${meeting.title}" was deleted`, { success: true });
-  loadHistory();
+  if (current && current.meeting_id === meeting.meeting_id) {
+    current = null;
+    if (location.hash.startsWith("#/meetings/")) { location.hash = "#/meetings"; return; }
+  }
+  refreshMeetings();
 }
-async function loadHistory() {
-  const query = $("search").value.trim();
-  try {
-    const { meetings } = await api(query ? `/meetings?q=${encodeURIComponent(query)}` : "/meetings");
-    $("history-empty").textContent = query ? `No meetings match "${query}".` : "Your saved meetings will appear here.";
-    $("history-empty").hidden = meetings.length > 0;
-    fill("history", meetings.map(meeting => {
-      const item = element("li", "history-item");
-      item.dataset.id = meeting.meeting_id;
-      const open = element("button", "history-open");
-      open.type = "button";
-      const title = element("strong", "", meeting.title);
-      if (meeting.has_notes) { const dot = element("span", "note-dot"); dot.title = "Has notes"; title.append(dot); }
-      open.append(title, element("span", "", `${formatDate(meeting.meeting_date)} · ${plural(meeting.action_item_count, "task")}`));
-      open.addEventListener("click", () => openMeeting(meeting.meeting_id));
-      const remove = element("button", "icon-btn");
-      remove.type = "button";
-      remove.innerHTML = TRASH_ICON;
-      remove.setAttribute("aria-label", `Delete ${meeting.title}`);
-      remove.addEventListener("click", () => removeMeeting(meeting));
-      item.append(open, remove);
-      return item;
-    }));
-    markActiveMeeting();
-  } catch (error) { toast(error.message); }
-}
-$("search").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(loadHistory, 250); });
+$("meeting-delete").addEventListener("click", () => removeMeeting({
+  meeting_id: current.meeting_id, title: current.title, meeting_date: current.meeting_date,
+  action_item_count: (current.action_items || []).length, has_notes: Boolean(current.notes) }));
 
 /* ---------- Part H: highlight words Azure Speech was less than 70% sure about */
 function renderTranscript(meeting) {
