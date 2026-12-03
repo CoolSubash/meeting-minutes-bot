@@ -25,6 +25,10 @@ stage_tts_hist = meter.create_histogram("stage_tts_ms")
 # A histogram keeps every meeting. A gauge would keep only the last value per export.
 action_items_hist = meter.create_histogram("action_items_per_meeting")
 
+# Part H: how often the en-GB retry runs, and how many words are flagged per meeting.
+stt_retry_counter = meter.create_counter("stt_retry_count")
+low_confidence_words_hist = meter.create_histogram("stt_low_confidence_words")
+
 session_log: list[dict] = []
 
 
@@ -46,6 +50,10 @@ def emit_pipeline_metrics(stt: dict, analysis: dict, minutes: dict, tts: dict,
     stage_storage_hist.record(timings["storage_ms"], attrs)
     stage_tts_hist.record(timings["tts_ms"], attrs)
     action_items_hist.record(len(minutes["action_items"]), attrs)
+    retry = stt.get("retry") or {}
+    if retry.get("attempted"):
+        stt_retry_counter.add(1, {**attrs, "improved": retry.get("chosen_language") != retry.get("first_language")})
+    low_confidence_words_hist.record(len(stt.get("low_confidence_words") or []), attrs)
 
 
 def emit_pipeline_event(stt: dict | None = None, analysis: dict | None = None,

@@ -22,6 +22,7 @@ from werkzeug.exceptions import HTTPException, RequestEntityTooLarge
 
 from .auth import auth_bp, current_user_id
 from .build_info import build_info
+from .confidence import confidence_stats, log_transcription, transcribe_with_retry
 from .errors import PipelineError
 from .exports import dated_items, to_ics, to_markdown
 from .language_service import analyze_text
@@ -119,7 +120,9 @@ def transcribe_upload(upload, extension: str, folder: str) -> dict:
     source = os.path.join(folder, f"upload.{extension}")
     upload.save(source)
     wav_path = prepare_audio(source, os.path.join(folder, "audio.wav"))
-    result = transcribe(wav_path)
+    # Part H: low-confidence transcripts are retried with en-GB. transcribe is passed in
+    # (not imported inside confidence.py) so tests can monkeypatch minutes_bot.app.transcribe.
+    result = transcribe_with_retry(wav_path, transcribe)
     if not result["transcript"]:
         raise PipelineError("No speech was recognized in this recording.", 422)
     return result
@@ -166,6 +169,10 @@ def process():
                     stt = transcribe_upload(upload, audio_format, folder)
                 span.set_attribute("stt.confidence", stt["confidence"])
                 span.set_attribute("stt.word_count", len(stt["transcript"].split()))
+                span.set_attribute("stt.language", stt["language"])
+                span.set_attribute("stt.retried", stt["retry"]["attempted"])
+                span.set_attribute("stt.retry_reason", stt["retry"]["reason"])
+                span.set_attribute("stt.low_confidence_word_count", len(stt["low_confidence_words"]))
 
             with stage("stage.language_analysis", "language", timings) as span:
                 analysis = analyze_text(stt["transcript"])
@@ -190,6 +197,9 @@ def process():
                 "language": stt["language"],
                 "duration_seconds": stt["duration_seconds"],
                 "confidence": stt["confidence"],
+                "low_confidence_words": stt["low_confidence_words"],
+                "low_confidence_tokens": stt["low_confidence_tokens"],
+                "retry": stt["retry"],
                 **minutes,
                 "decision_count": len(minutes["decisions"]),
                 "action_item_count": len(minutes["action_items"]),
@@ -215,6 +225,10 @@ def process():
 
         emit_pipeline_event(stt, analysis, minutes, audio_format)
         log_pipeline_call(stt, analysis, minutes, timings)
+        try:
+            log_transcription(stt, meeting_id, owner_id)
+        except Exception:  # noqa: BLE001 - the stats log must never fail a meeting
+            logger.exception("Could not write the confidence log")
         return jsonify({**public_meeting(meeting), "summary_audio": tts["summary_audio"], "voice": tts["voice"]})
     except PipelineError as error:
         emit_pipeline_event(audio_format=audio_format, error_stage=error.stage or "request",
@@ -266,6 +280,18 @@ def delete_meeting(meeting_id: str):
     if not get_store().delete(meeting_id):
         raise PipelineError("Meeting not found.", 404)
     return jsonify({"deleted": True, "meeting_id": meeting_id})
+
+
+@app.get("/stats")
+def stats():
+    """Part H: aggregate confidence and retry statistics from the SQLite log.
+
+    ?scope=mine limits it to the signed-in user's transcriptions.
+    """
+    owner_id = current_user_id() if request.args.get("scope") == "mine" else None
+    if request.args.get("scope") == "mine" and owner_id is None:
+        raise PipelineError("Sign in to see your own statistics.", 401)
+    return jsonify(confidence_stats(owner_id))
 
 
 @app.get("/version")
