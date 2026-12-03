@@ -84,10 +84,10 @@ To turn on automatic deployment after the repository is on GitHub:
 | `POST /auth/reset` | Set a new password from the reset link |
 | `GET /auth/google/start`, `GET /auth/microsoft/start` | Sign in with Google or Microsoft (OIDC code flow + PKCE) |
 | `GET /auth/me` | Get the signed-in user and which providers are configured |
-| `POST /process` | Run the full pipeline. Form fields: `audio`, `title`, `meeting_date`, `voice` |
+| `POST /process` | Run the full pipeline. Form fields: `audio`, `title`, `meeting_date` (today or up to 30 days ago, never in the future), `voice` |
 | `POST /transcribe` | Transcribe an `audio` upload |
 | `POST /analyze` | Analyze JSON `{ "text": "..." }` |
-| `GET /meetings?q=` | List saved meetings; `q` searches titles, transcripts, notes, decisions and tasks |
+| `GET /meetings?q=&from=&to=` | List saved meetings; `q` searches titles, transcripts, notes, decisions and tasks; `from`/`to` (YYYY-MM-DD) filter by meeting date |
 | `GET /meetings/{id}` | Get saved minutes |
 | `PATCH /meetings/{id}` | Update `title`, `notes` or `action_items` (task, owner, due_date, done) |
 | `GET /meetings/{id}/export?format=md` | Download Markdown |
