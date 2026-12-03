@@ -38,3 +38,10 @@ def signed_in():
         assert response.status_code == 201, response.get_json()
         return client
     return sign_in
+
+
+@pytest.fixture(autouse=True)
+def _no_real_audio_cleanup(monkeypatch):
+    """Tests fake the audio files, so skip the ffmpeg clean-up used by the Part H retry."""
+    from minutes_bot import app as app_module
+    monkeypatch.setattr(app_module, "enhance_audio", lambda path: path)

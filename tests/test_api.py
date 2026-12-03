@@ -180,3 +180,17 @@ def test_failed_pipeline_logs_the_stage(client, caplog):
     record = next(r for r in caplog.records if r.getMessage() == "pipeline.failed")
     assert record.levelno == logging.WARNING
     assert record.status == 415
+
+
+def test_browser_errors_are_logged_and_rate_limited(caplog):
+    import logging
+    from minutes_bot import app as app_module
+    caplog.set_level(logging.INFO, logger="minutes_bot.events")
+    browser = app_module.app.test_client()
+    response = browser.post("/client-errors", json={"message": "x is undefined" * 100, "line": 12, "page": "/"})
+    assert response.status_code == 204
+    record = next(r for r in caplog.records if r.getMessage() == "client.error")
+    assert record.error.startswith("x is undefined") and len(record.error) == 300 and record.line == 12
+    for _ in range(19):
+        browser.post("/client-errors", json={"message": "again"})
+    assert browser.post("/client-errors", json={"message": "too many"}).status_code == 429

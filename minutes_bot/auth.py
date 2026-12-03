@@ -271,16 +271,41 @@ def forgot_password():
                                               f"link. It works once, for {RESET_MINUTES} minutes."})
 
 
-@auth_bp.post("/reset")
-def reset_password():
-    security.check_and_hit("reset_ip", security.client_ip())
-    body = request.get_json(silent=True) or {}
-    user_id, _, token = _text(body, "token").partition(".")
+def _reset_user(raw_token: str) -> dict | None:
+    """Return the user a reset link belongs to, or None if it is invalid, used or expired."""
+    user_id, _, token = raw_token.partition(".")
     user = get_store().get_user(user_id) if user_id and token else None
     stored = (user or {}).get("reset_token_hash") or ""
     if (user is None or not stored or _now() > user.get("reset_expires_at", 0)
             or not hmac.compare_digest(stored, _hash_token(token))):
-        log_event("auth.reset_failed", logging.WARNING, user=user_ref(user_id or None))
+        return None
+    return user
+
+
+def _mask_email(email: str) -> str:
+    name, _, domain = email.partition("@")
+    return f"{name[:1]}{'•' * max(len(name) - 1, 2)}@{domain}"
+
+
+@auth_bp.post("/reset/check")
+def check_reset_link():
+    """Lets the reset page say "this link has expired" before the user types a password."""
+    security.check_and_hit("reset_ip", security.client_ip())
+    user = _reset_user(_text(request.get_json(silent=True) or {}, "token"))
+    if user is None:
+        return jsonify({"valid": False})
+    return jsonify({"valid": True, "email": _mask_email(user["email"]),
+                    "minutes_left": max(1, (user["reset_expires_at"] - _now()) // 60)})
+
+
+@auth_bp.post("/reset")
+def reset_password():
+    security.check_and_hit("reset_ip", security.client_ip())
+    body = request.get_json(silent=True) or {}
+    raw_token = _text(body, "token")
+    user = _reset_user(raw_token)
+    if user is None:
+        log_event("auth.reset_failed", logging.WARNING, user=user_ref(raw_token.partition(".")[0] or None))
         raise PipelineError("This reset link is invalid or has expired. Ask for a new one.", 400)
     password = _text(body, "password")
     _check_password(password, user["email"])

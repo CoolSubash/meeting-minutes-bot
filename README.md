@@ -80,6 +80,7 @@ To turn on automatic deployment after the repository is on GitHub:
 | `POST /auth/signout-all` | Sign out every device (revokes all sessions) |
 | `POST /auth/password` | Change password, or add one to a Google/Microsoft account |
 | `POST /auth/forgot` | Email a 30-minute, single-use reset link (same answer for unknown emails) |
+| `POST /auth/reset/check` | Check a reset link before showing the form (`valid`, masked email, minutes left) |
 | `POST /auth/reset` | Set a new password from the reset link |
 | `GET /auth/google/start`, `GET /auth/microsoft/start` | Sign in with Google or Microsoft (OIDC code flow + PKCE) |
 | `GET /auth/me` | Get the signed-in user and which providers are configured |
@@ -94,7 +95,8 @@ To turn on automatic deployment after the repository is on GitHub:
 | `DELETE /meetings/{id}` | Delete a meeting |
 | `GET /telemetry-summary` | View session health |
 | `GET /stats` | Part H: confidence and retry statistics from the SQLite log (`?scope=mine` for your own) |
-| `GET /version` | Commit and time of the running deploy |
+| `GET /version` | Commit and time of the running deploy (also the uptime-check target) |
+| `POST /client-errors` | The page reports its own JavaScript errors (rate-limited) |
 
 Every meeting endpoint requires sign-in, and each account sees only its own meetings. With curl, keep the session in a cookie jar:
 
@@ -140,7 +142,13 @@ customMetrics
 ### Part H: confidence-aware retry
 
 Words below **0.70** confidence are flagged and highlighted in the transcript. A transcript below **0.85**
-is sent to Azure Speech again with `en-GB`, and the attempt with the higher confidence is kept. Every
+is sent to Azure Speech again with the `en-GB` model hint **on a cleaned-up copy of the audio** (ffmpeg:
+high-pass 80 Hz, low-pass 7.6 kHz, noise reduction, volume levelling), and the attempt with the higher
+confidence is kept.
+
+Overall confidence is the word-weighted average of Azure's segment confidences. Empty segments, which
+Azure returns for trailing silence with confidence 0.0, are skipped. Before this fix they halved the score
+of clean recordings. Measured on 9 test clips (clean, noisy, phone-quality): average **0.572 → 0.712**. Every
 decision is logged to SQLite (`/home/data/confidence.db` on App Service) and summarized by `GET /stats`.
 
 ### Logs, alert and dashboard
@@ -153,8 +161,11 @@ Users appear only as a short hash; emails and transcript text are never logged.
 ./scripts/monitoring.sh   # action group + low-stt-confidence alert + workbook (idempotent)
 ```
 
+- **Alert `server-errors`:** more than 3 failed requests in 15 minutes. About $0.10 a month.
+- **Uptime check `site-up` + alert `site-down`:** `GET /version` every 15 minutes from Chicago. About $3.50 a month while enabled; `./scripts/azure.sh pause` turns it off and `resume` turns it on.
+- **Browser errors:** the page reports JavaScript errors to `POST /client-errors`, logged as `client.error`.
 - **Alert `low-stt-confidence` (G7):** average `stt_confidence` below 0.80 over 15 minutes, checked every 5 minutes, emails the owner. About $0.10 a month.
-- **Workbook "Meeting Minutes Bot — operations"** (`infra/monitoring-workbook.json`): overview tiles, confidence vs. the 0.80 threshold, Part H retry outcomes, the `/process` SLO (95% within 8 s) with error budget, latency per stage, failures by stage, sign-in activity and recent meetings.
+- **Workbook "Meeting Minutes Bot — operations"** (`infra/monitoring-workbook.json`): overview tiles, confidence vs. the 0.80 threshold, Part H retry outcomes, the `/process` SLO (95% within 8 s) with error budget, latency per stage, failures by stage, sign-in activity, uptime, account security events, sign-ins by method, Part H retry gains, browser errors and recent meetings.
 
 ```kusto
 traces

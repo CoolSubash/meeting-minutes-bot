@@ -68,6 +68,28 @@ def prepare_audio(source_path: str, output_path: str) -> str:
     return output_path
 
 
+# Used for the Part H retry: cut rumble below 80 Hz and hiss above 7.6 kHz, reduce
+# steady background noise, and even out quiet and loud passages.
+ENHANCE_FILTER = "highpass=f=80,lowpass=f=7600,afftdn=nf=-25,dynaudnorm=f=150:g=15"
+
+
+def enhance_audio(wav_path: str) -> str:
+    """Write a cleaned-up copy of a prepared WAV next to it and return its path."""
+    ffmpeg = ffmpeg_path()
+    if not ffmpeg:
+        raise PipelineError("ffmpeg is not installed on the server.", 500)
+    output_path = os.path.splitext(wav_path)[0] + "-enhanced.wav"
+    command = [
+        ffmpeg, "-y", "-loglevel", "error", "-i", wav_path, "-af", ENHANCE_FILTER,
+        "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", output_path,
+    ]
+    try:
+        subprocess.run(command, check=True, capture_output=True, timeout=60)
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+        raise PipelineError("Audio clean-up failed.", 500) from exc
+    return output_path
+
+
 def transcribe(wav_path: str, language: str = "en-US") -> dict:
     """Transcribe a WAV file with continuous recognition in the given locale."""
     config = _speech_config()
@@ -113,13 +135,25 @@ def transcribe(wav_path: str, language: str = "en-US") -> dict:
 
 
 def _build_result(segments: list[dict], language: str = "en-US") -> dict:
-    words, scores = [], []
+    """Combine recognized segments into one result.
+
+    Overall confidence is the average of segment confidences weighted by word count.
+    Empty segments (Azure often returns one for trailing silence, with confidence 0.0)
+    are skipped: averaging them in used to halve the score of a clean recording.
+    """
+    words = []
+    weighted, weight = 0.0, 0
     duration = 0.0
     for segment in segments:
         best = segment["best"]
+        segment_words = best.get("Words", [])
+        if not (segment.get("text") or "").strip():
+            continue
         if "Confidence" in best:
-            scores.append(best["Confidence"])
-        for word in best.get("Words", []):
+            count = max(len(segment_words), 1)
+            weighted += best["Confidence"] * count
+            weight += count
+        for word in segment_words:
             offset = word["Offset"] / TICKS_PER_SECOND
             length = word["Duration"] / TICKS_PER_SECOND
             duration = max(duration, offset + length)
@@ -133,7 +167,7 @@ def _build_result(segments: list[dict], language: str = "en-US") -> dict:
         "transcript": " ".join(s["text"] for s in segments if s["text"]).strip(),
         "language": language,
         "duration_seconds": round(duration, 2),
-        "confidence": round(sum(scores) / len(scores), 3) if scores else 0.0,
+        "confidence": round(weighted / weight, 3) if weight else 0.0,
         "words": words,
     }
 

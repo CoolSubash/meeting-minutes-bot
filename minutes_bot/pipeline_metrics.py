@@ -28,6 +28,8 @@ action_items_hist = meter.create_histogram("action_items_per_meeting")
 # Part H: how often the en-GB retry runs, and how many words are flagged per meeting.
 stt_retry_counter = meter.create_counter("stt_retry_count")
 low_confidence_words_hist = meter.create_histogram("stt_low_confidence_words")
+# How much the Part H retry raised confidence (0 when the first pass was kept).
+retry_gain_hist = meter.create_histogram("stt_retry_confidence_gain")
 
 session_log: list[dict] = []
 
@@ -52,7 +54,9 @@ def emit_pipeline_metrics(stt: dict, analysis: dict, minutes: dict, tts: dict,
     action_items_hist.record(len(minutes["action_items"]), attrs)
     retry = stt.get("retry") or {}
     if retry.get("attempted"):
-        stt_retry_counter.add(1, {**attrs, "improved": retry.get("chosen_language") != retry.get("first_language")})
+        stt_retry_counter.add(1, {**attrs, "improved": retry.get("chosen_language") != retry.get("first_language"),
+                                  "retry_audio": retry.get("retry_audio") or "original"})
+        retry_gain_hist.record(max(0.0, stt["confidence"] - retry.get("first_confidence", stt["confidence"])), attrs)
     low_confidence_words_hist.record(len(stt.get("low_confidence_words") or []), attrs)
 
 

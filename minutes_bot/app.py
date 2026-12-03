@@ -39,6 +39,7 @@ from .speech_service import (
     ALLOWED_EXTENSIONS,
     DEFAULT_VOICE,
     VOICES,
+    enhance_audio,
     prepare_audio,
     synthesize,
     transcribe,
@@ -126,7 +127,7 @@ def transcribe_upload(upload, extension: str, folder: str) -> dict:
     wav_path = prepare_audio(source, os.path.join(folder, "audio.wav"))
     # Part H: low-confidence transcripts are retried with en-GB. transcribe is passed in
     # (not imported inside confidence.py) so tests can monkeypatch minutes_bot.app.transcribe.
-    result = transcribe_with_retry(wav_path, transcribe)
+    result = transcribe_with_retry(wav_path, transcribe, enhance_audio)
     if not result["transcript"]:
         raise PipelineError("No speech was recognized in this recording.", 422)
     return result
@@ -241,7 +242,9 @@ def process():
             duration_seconds=stt["duration_seconds"],
             retried=retry["attempted"],
             retry_improved=retry["chosen_language"] != retry["first_language"],
+            retry_audio=retry.get("retry_audio"), retry_confidence=retry.get("retry_confidence"),
             first_confidence=retry["first_confidence"],
+            confidence_gain=round(stt["confidence"] - retry["first_confidence"], 3),
             low_confidence_words=len(stt["low_confidence_words"]),
             decisions=len(minutes["decisions"]), action_items=len(minutes["action_items"]),
             needs_review=sum(1 for item in minutes["action_items"] if item["needs_review"]),
@@ -393,6 +396,22 @@ def stats():
         raise PipelineError("Sign in to see your own statistics.", 401)
     return jsonify(confidence_stats(owner_id))
 
+
+
+@app.post("/client-errors")
+def client_error():
+    """The page reports its own JavaScript errors here so they show up in App Insights."""
+    security.check_and_hit("client_error_ip", security.client_ip())
+    body = request.get_json(silent=True) or {}
+
+    def text(key, limit):
+        value = body.get(key)
+        return value[:limit] if isinstance(value, str) else ""
+
+    log_event("client.error", logging.WARNING, error=text("message", 300),
+              source=text("source", 200), line=body.get("line") if isinstance(body.get("line"), int) else None,
+              page=text("page", 100), user=user_ref(current_user_id()))
+    return "", 204
 
 @app.get("/version")
 def version():
