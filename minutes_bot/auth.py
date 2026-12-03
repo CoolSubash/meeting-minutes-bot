@@ -83,6 +83,8 @@ def _public_user(user: dict) -> dict:
         "sign_in_methods": (["password"] if user.get("password_hash") else [])
         + sorted((user.get("providers") or {}).keys()),
         "created_at": user.get("created_at"),
+        "reminders": user.get("reminders", True),
+        "has_password": bool(user.get("password_hash")),
     }
 
 

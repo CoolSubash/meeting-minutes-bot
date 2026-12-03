@@ -121,3 +121,75 @@ def test_phone_layout(page, server):
     create_meeting(page, "Phone meeting")
     width = page.evaluate("document.documentElement.scrollWidth")
     assert width <= 390, f"page scrolls sideways on a phone ({width}px)"
+
+
+def test_progress_checklist_follows_the_server(page, server, monkeypatch):
+    import time as clock
+    from minutes_bot import app as app_module
+    real = app_module.transcribe
+
+    def slow(path, language="en-US"):
+        clock.sleep(1.5)                     # long enough for the page to poll "transcribing"
+        return real(path, language)
+
+    monkeypatch.setattr(app_module, "transcribe", slow)
+    sign_up(page, server, "progress@example.com")
+    page.set_input_files("#file", files=[{"name": "m.wav", "mimeType": "audio/wav", "buffer": b"RIFF"}])
+    page.click("#submit")
+    page.wait_for_selector("#steps li[data-step=transcribing].active")
+    assert "done" in page.get_attribute("#steps li[data-step=upload]", "class")
+    page.wait_for_selector("#view-meeting:not([hidden])")
+    assert page.is_hidden("#steps")
+
+
+def test_my_tasks_page(page, server):
+    sign_up(page, server, "tasks@example.com")
+    create_meeting(page, "Sprint planning")
+    page.click("[data-nav=tasks]")
+    page.wait_for_selector(".task-row")
+    assert page.locator(".task-row").count() == 3
+    assert page.inner_text("#nav-tasks") == "3"
+    page.locator(".task-row").first.locator("input.done-box").check()
+    page.wait_for_function("document.querySelectorAll('.task-row').length === 2")
+    assert page.inner_text("#nav-tasks") == "2"
+    page.click("[data-show=done]")
+    page.wait_for_function("document.querySelectorAll('.task-row.is-done').length === 1")
+    page.click(".task-meta a")
+    page.wait_for_selector("#view-meeting:not([hidden])")
+    page.wait_for_function("document.getElementById('items-progress').textContent.startsWith('1 of 3')")
+
+
+def test_share_minutes(page, server, monkeypatch):
+    from minutes_bot import mailer
+    sent = []
+    monkeypatch.setattr(mailer, "email_configured", lambda: True)
+    monkeypatch.setattr(mailer, "send_minutes", lambda to, *rest: sent.append(to) or True)
+    sign_up(page, server, "share@example.com")
+    create_meeting(page, "Sprint planning")
+    page.click("#share-open")
+    page.wait_for_selector("#share-dialog[open]")
+    page.fill("#share-emails", "maya@example.com, not-an-email")
+    assert page.is_disabled("#share-send")
+    page.fill("#share-emails", "maya@example.com, jordan@example.com")
+    assert page.inner_text("#share-send") == "Send to 2 people"
+    page.click("#share-send")
+    page.wait_for_selector("#share-dialog:not([open])", state="attached")
+    assert sent == [["jordan@example.com", "maya@example.com"]]
+
+
+def test_delete_account(page, server):
+    sign_up(page, server, "leaving@example.com")
+    create_meeting(page, "Last meeting")
+    page.click("#account-open")
+    page.click("#delete-open")
+    page.wait_for_selector("#delete-dialog[open]")
+    page.wait_for_function("document.getElementById('delete-count').textContent.includes('1 meeting')")
+    page.fill("#delete-confirm", "leaving@example.com")
+    assert page.is_disabled("#delete-submit")             # password still missing
+    page.fill("#delete-password", "a-long-password")
+    page.click("#delete-submit")
+    page.wait_for_selector("#auth-view:not([hidden])", timeout=10000)
+    page.fill("#auth-email", "leaving@example.com")
+    page.fill("#auth-password", "a-long-password")
+    page.click("#auth-submit")
+    page.wait_for_selector("#auth-error:not([hidden])")

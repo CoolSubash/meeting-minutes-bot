@@ -141,3 +141,22 @@ def test_meetings_can_be_filtered_by_date_range(client):
 @pytest.mark.parametrize("params", ["from=yesterday", "to=2026-13-01", "from=2026-12-03&to=2026-12-01"])
 def test_bad_date_filters_are_rejected(client, params):
     assert client.get(f"/meetings?{params}").status_code == 400
+
+
+# ---------------------------------------------------------------- live progress
+
+def test_progress_is_reported_per_step_and_only_to_the_owner(client, monkeypatch):
+    seen = []
+    real_set = app_module.set_progress
+    monkeypatch.setattr(app_module, "set_progress", lambda pid, owner, step: (seen.append(step), real_set(pid, owner, step)))
+    progress_id = "p" * 20
+    data = {"audio": (io.BytesIO(b"audio"), "m.wav"), "title": "T", "meeting_date": "2026-12-02",
+            "progress_id": progress_id}
+    assert client.post("/process", data=data, content_type="multipart/form-data").status_code == 200
+    assert seen == ["transcribing", "analyzing", "extracting", "saving", "recap"]
+    assert client.get(f"/process/progress/{progress_id}").get_json() == {"step": "recap"}
+
+    stranger = app_module.app.test_client()
+    stranger.post("/auth/signup", json={"name": "S", "email": "s@example.com", "password": "a-long-password"})
+    assert stranger.get(f"/process/progress/{progress_id}").get_json() == {"step": "waiting"}
+    assert app_module.app.test_client().get(f"/process/progress/{progress_id}").status_code == 401

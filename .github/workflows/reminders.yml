@@ -1,0 +1,40 @@
+name: Daily task reminders
+
+# Every morning, ask the app to email each account its open tasks that are due tomorrow.
+# The app answers 404 unless the shared secret matches, and sends at most one email per
+# account per day, so re-running this workflow is harmless.
+on:
+  schedule:
+    - cron: "0 14 * * *"   # 14:00 UTC = 8 or 9 am in US Central time
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Only count who would get an email"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  remind:
+    if: vars.AZURE_WEBAPP_NAME != ''
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send reminders
+        env:
+          REMINDER_SECRET: ${{ secrets.REMINDER_SECRET }}
+          DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+        run: |
+          if [ -z "$REMINDER_SECRET" ]; then
+            echo "::warning::REMINDER_SECRET is not set; see scripts/setup-reminders.sh."; exit 0
+          fi
+          url="https://${{ vars.AZURE_WEBAPP_NAME }}.azurewebsites.net/internal/reminders?dry_run=$DRY_RUN"
+          # The free App Service plan may be asleep or paused: retry, then report without failing.
+          for attempt in 1 2 3; do
+            if curl -fsS --max-time 90 -X POST -H "Authorization: Bearer $REMINDER_SECRET" "$url"; then
+              echo; exit 0
+            fi
+            sleep 30
+          done
+          echo "::warning::The site did not answer (it may be paused with ./scripts/azure.sh pause)."

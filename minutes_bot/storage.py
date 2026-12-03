@@ -9,6 +9,9 @@ TTL_SECONDS = 30 * 24 * 60 * 60
 SUMMARY_FIELDS = ("id", "title", "meeting_date", "decision_count", "action_item_count", "notes")
 MAX_QUERY = 100
 
+# Fields read for the task list and reminders (not the transcript, to keep queries cheap).
+TASK_FIELDS = ("id", "owner_id", "title", "meeting_date", "action_items")
+
 
 def _summary(meeting: dict) -> dict:
     summary = {
@@ -71,6 +74,23 @@ class MemoryStore:
 
     def delete(self, meeting_id: str) -> bool:
         return self.meetings.pop(meeting_id, None) is not None
+
+    def meetings_with_items(self, owner_id: str | None = None) -> list[dict]:
+        """Meetings with their action items; one owner's, or every account's when owner_id is None."""
+        return [{key: m.get(key) for key in TASK_FIELDS} for m in self.meetings.values()
+                if (m.get("owner_id") == owner_id if owner_id else m.get("owner_id"))]
+
+    def full_meetings(self, owner_id: str) -> list[dict]:
+        return [dict(m) for m in self.meetings.values() if m.get("owner_id") == owner_id]
+
+    def delete_owner(self, owner_id: str) -> int:
+        doomed = [key for key, m in self.meetings.items() if m.get("owner_id") == owner_id]
+        for key in doomed:
+            del self.meetings[key]
+        return len(doomed)
+
+    def delete_user(self, user_id: str) -> None:
+        self.users.pop(user_id, None)
 
 
 class CosmosStore:
@@ -156,6 +176,38 @@ class CosmosStore:
             return True
         except CosmosResourceNotFoundError:
             return False
+
+    def meetings_with_items(self, owner_id: str | None = None) -> list[dict]:
+        fields = ", ".join("c." + field for field in TASK_FIELDS)
+        if owner_id:
+            sql, parameters = f"SELECT {fields} FROM c WHERE c.owner_id = @owner_id", [
+                {"name": "@owner_id", "value": owner_id}]
+        else:  # reminders: every account's meetings that still have action items
+            sql, parameters = (f"SELECT {fields} FROM c WHERE IS_DEFINED(c.owner_id)"
+                               " AND ARRAY_LENGTH(c.action_items) > 0"), []
+        return list(self.container.query_items(sql, parameters=parameters, enable_cross_partition_query=True))
+
+    def full_meetings(self, owner_id: str) -> list[dict]:
+        items = self.container.query_items("SELECT * FROM c WHERE c.owner_id = @owner_id",
+                                           parameters=[{"name": "@owner_id", "value": owner_id}],
+                                           enable_cross_partition_query=True)
+        return [_public(item) for item in items]
+
+    def delete_owner(self, owner_id: str) -> int:
+        ids = [item["id"] for item in self.container.query_items(
+            "SELECT c.id FROM c WHERE c.owner_id = @owner_id",
+            parameters=[{"name": "@owner_id", "value": owner_id}], enable_cross_partition_query=True)]
+        for meeting_id in ids:
+            self.delete(meeting_id)
+        return len(ids)
+
+    def delete_user(self, user_id: str) -> None:
+        from azure.cosmos.exceptions import CosmosResourceNotFoundError
+
+        try:
+            self.users.delete_item(user_id, partition_key=user_id)
+        except CosmosResourceNotFoundError:
+            pass
 
 
 _store = None
