@@ -76,26 +76,43 @@ To turn on automatic deployment after the repository is on GitHub:
 | --- | --- |
 | `POST /auth/signup` | Create an account from JSON `{ "name", "email", "password" }` |
 | `POST /auth/signin` | Sign in with JSON `{ "email", "password" }` |
-| `POST /auth/signout` | Sign out |
-| `GET /auth/me` | Get the signed-in user |
+| `POST /auth/signout` | Sign out this device |
+| `POST /auth/signout-all` | Sign out every device (revokes all sessions) |
+| `POST /auth/password` | Change password, or add one to a Google/Microsoft account |
+| `POST /auth/forgot` | Email a 30-minute, single-use reset link (same answer for unknown emails) |
+| `POST /auth/reset` | Set a new password from the reset link |
+| `GET /auth/google/start`, `GET /auth/microsoft/start` | Sign in with Google or Microsoft (OIDC code flow + PKCE) |
+| `GET /auth/me` | Get the signed-in user and which providers are configured |
 | `POST /process` | Run the full pipeline. Form fields: `audio`, `title`, `meeting_date`, `voice` |
 | `POST /transcribe` | Transcribe an `audio` upload |
 | `POST /analyze` | Analyze JSON `{ "text": "..." }` |
-| `GET /meetings` | List saved meetings |
+| `GET /meetings?q=` | List saved meetings; `q` searches titles, transcripts, notes, decisions and tasks |
 | `GET /meetings/{id}` | Get saved minutes |
+| `PATCH /meetings/{id}` | Update `title`, `notes` or `action_items` (task, owner, due_date, done) |
 | `GET /meetings/{id}/export?format=md` | Download Markdown |
-| `GET /meetings/{id}/export?format=ics` | Download calendar events |
+| `GET /meetings/{id}/export?format=ics&items=a1,a2` | Download calendar events (only the listed items, if given) |
 | `DELETE /meetings/{id}` | Delete a meeting |
 | `GET /telemetry-summary` | View session health |
 | `GET /stats` | Part H: confidence and retry statistics from the SQLite log (`?scope=mine` for your own) |
 | `GET /version` | Commit and time of the running deploy |
 
+Every meeting endpoint requires sign-in, and each account sees only its own meetings. With curl, keep the session in a cookie jar:
+
 ```bash
-curl -X POST http://localhost:5001/process \
+curl -c jar -H "Content-Type: application/json" -d '{"email":"you@example.com","password":"..."}' http://localhost:5001/auth/signin
+curl -b jar -X POST http://localhost:5001/process \
   -F "audio=@recording.wav" -F "title=Sprint planning" -F "meeting_date=2026-11-18"
 ```
 
-The web page requires an account, and each account sees only its own meetings. The API also accepts calls without a session, and those meetings are kept separate from every account.
+### Accounts and security
+
+- Sessions are signed cookies with a 2-hour idle timeout and a 7-day limit. Each carries a session version; "sign out everywhere", a password change or a reset bumps it, which revokes every other session immediately (this plays the role of refresh-token rotation).
+- Google and Microsoft use the OpenID Connect code flow with PKCE, `state` and `nonce`. Work or school Microsoft accounts never take over an email account.
+- Rate limits on sign-in, sign-up, reset and `/process`; cross-site writes are refused; CSP, HSTS and frame-blocking headers are set.
+
+### In the app
+
+Search your history, edit or add action items, tick them done, keep quick notes (autosaved), and use **Add to calendar**: a dialog lists each dated task so you can fix the date first, then add it straight to Google Calendar or Outlook, or download only the confirmed events as `.ics`.
 
 ## Observability
 

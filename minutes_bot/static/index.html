@@ -60,7 +60,7 @@
   .auth-panel { display:grid; place-items:center; padding:40px 24px; }
   .auth-card { width:100%; max-width:400px; }
   .auth-card h2 { font:500 30px/1.2 var(--serif); }
-  .auth-card > p { margin:6px 0 24px; color:var(--muted); }
+  .auth-card h2 + p { margin:6px 0 24px; color:var(--muted); }
   .segmented { display:grid; grid-template-columns:1fr 1fr; gap:4px; margin-bottom:24px; padding:4px; border-radius:10px; background:var(--sunken); }
   .segmented button { min-height:38px; border:0; border-radius:7px; background:transparent; color:var(--muted); font-size:14px; font-weight:600; cursor:pointer; }
   .segmented button[aria-pressed="true"] { background:var(--card); color:var(--ink); box-shadow:0 1px 3px rgba(27,36,34,.14); }
@@ -182,14 +182,79 @@
     #items-table tr:last-child { border-bottom:0; }
     #items-table td { display:flex; justify-content:space-between; gap:16px; padding:3px 0; border:0; text-align:right; }
     #items-table td::before { content:attr(data-label); flex:none; color:var(--muted); font-size:13px; }
-    #items-table td:first-child { display:block; padding-bottom:6px; font-weight:600; text-align:left; }
-    #items-table td:first-child::before { content:none; }
+    #items-table td:nth-child(2) { display:block; padding-bottom:6px; font-weight:600; text-align:left; }
+    #items-table td:nth-child(2)::before { content:none; }
   }
   @media (prefers-reduced-motion:reduce) {
     *,*::before { animation-duration:0s !important; transition:none !important; scroll-behavior:auto !important; }
     #status.busy::before { border-top-color:var(--line-strong); }
   }
-.build-footer{margin:24px 0 8px;text-align:center;font-size:.8rem;color:#6b7280}
+  .build-footer { margin:24px 0 8px; text-align:center; font-size:12px; color:var(--faint); }
+
+  /* Sign-in options */
+  .oauth { display:grid; gap:10px; }
+  .btn-oauth { min-height:46px; background:#fff; font-size:15px; }
+  .btn-oauth svg { width:18px; height:18px; }
+  .divider { display:flex; align-items:center; gap:12px; margin:18px 0; color:var(--faint); font-size:13px; }
+  .divider::before,.divider::after { content:""; flex:1; border-top:1px solid var(--line); }
+  .label-row { display:flex; justify-content:space-between; align-items:baseline; }
+  .link-btn { padding:0; border:0; background:none; color:var(--accent); font-size:13px; font-weight:600; cursor:pointer; text-decoration:none; }
+  .link-btn:hover { text-decoration:underline; }
+  .form-note { padding:10px 12px; border-radius:8px; background:var(--accent-soft); color:var(--accent-dark); font-size:14px; }
+  .auth-alt { margin-top:18px; color:var(--muted); font-size:14px; text-align:center; }
+
+  /* Account menu and dialogs */
+  .account-btn { display:flex; align-items:center; gap:10px; min-width:0; padding:4px 10px 4px 4px; border:1px solid transparent; border-radius:999px; background:transparent; text-align:left; cursor:pointer; }
+  .account-btn:hover { border-color:var(--line); background:var(--card); }
+  dialog { width:min(560px,calc(100vw - 32px)); padding:0; border:0; border-radius:14px; background:var(--card); color:var(--ink); box-shadow:0 24px 64px rgba(0,0,0,.25); }
+  dialog::backdrop { background:rgba(20,28,26,.45); }
+  .dialog-head { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:18px 20px; border-bottom:1px solid var(--line); }
+  .dialog-head h2 { font:500 22px/1.2 var(--serif); }
+  .dialog-body { display:grid; gap:14px; max-height:65vh; padding:18px 20px; overflow:auto; }
+  .dialog-foot { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; padding:14px 20px; border-top:1px solid var(--line); }
+  .icon-btn.plain:hover { background:var(--sunken); color:var(--ink); }
+  .chip { display:inline-block; margin:0 6px 6px 0; padding:2px 10px; border-radius:999px; background:var(--accent-soft); color:var(--accent-dark); font-size:13px; font-weight:600; }
+  .kv { display:grid; grid-template-columns:auto 1fr; gap:6px 16px; font-size:14px; }
+  .kv dt { color:var(--muted); }
+  .kv dd { margin:0; overflow-wrap:anywhere; }
+  .mini-stats { display:grid; grid-template-columns:repeat(3,1fr); border:1px solid var(--line); border-radius:10px; background:var(--sunken); }
+  .mini-stats div { padding:10px 12px; border-left:1px solid var(--line); }
+  .mini-stats div:first-child { border-left:0; }
+  .mini-stats b { display:block; font:500 20px var(--serif); }
+  .mini-stats span { color:var(--muted); font-size:12px; }
+  .section-label { color:var(--muted); font-size:12px; font-weight:700; letter-spacing:.04em; text-transform:uppercase; }
+  .btn-danger { color:var(--bad); }
+  .btn-danger:hover { border-color:var(--bad); background:var(--bad-soft); }
+
+  /* History search */
+  .search { position:relative; margin:12px 6px 4px; }
+  .search input { width:100%; height:40px; padding:0 12px 0 36px; border:1px solid var(--line-strong); border-radius:9px; background:#fff; }
+  .search input:focus { outline:2px solid var(--accent); outline-offset:0; border-color:var(--accent); }
+  .search svg { position:absolute; top:11px; left:11px; width:17px; height:17px; color:var(--faint); pointer-events:none; }
+  .note-dot { display:inline-block; width:7px; height:7px; margin-left:6px; border-radius:50%; background:var(--warn); vertical-align:middle; }
+
+  /* Editing, notes and the action-item tracker */
+  .title-row { display:flex; align-items:center; gap:4px; min-width:0; }
+  .title-input { width:100%; height:40px; padding:0 10px; border:1px solid var(--accent); border-radius:8px; font:500 21px var(--serif); }
+  .block-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; }
+  .block-head h3 { margin:0; }
+  .btn-sm { min-height:32px; padding:0 10px; font-size:13px; }
+  .cell-input { width:100%; min-width:90px; height:34px; padding:0 8px; border:1px solid var(--line-strong); border-radius:6px; background:#fff; }
+  .done-box { width:18px; height:18px; accent-color:var(--accent); cursor:pointer; }
+  tr.done .task-text { color:var(--faint); text-decoration:line-through; }
+  .badge.done { background:var(--sunken); color:var(--muted); }
+  textarea.notes { display:block; width:100%; min-height:110px; padding:10px 12px; border:1px solid var(--line-strong); border-radius:8px; background:#fff; font:inherit; resize:vertical; }
+  textarea.notes:focus { outline:2px solid var(--accent); outline-offset:0; border-color:var(--accent); }
+  .save-state { color:var(--faint); font-size:13px; }
+
+  /* Calendar confirmation */
+  .cal-row { display:grid; grid-template-columns:auto minmax(0,1fr) 150px; align-items:center; gap:8px 12px; padding:12px; border:1px solid var(--line); border-radius:10px; }
+  .cal-row.off { opacity:.55; }
+  .cal-row strong { display:block; font-size:15px; overflow-wrap:anywhere; }
+  .cal-row .who { color:var(--muted); font-size:13px; }
+  .cal-links { display:flex; flex-wrap:wrap; gap:6px; grid-column:2 / -1; }
+  .toast { position:fixed; bottom:20px; left:50%; z-index:50; max-width:calc(100vw - 32px); padding:10px 16px; border-radius:10px; background:var(--ink); color:#fff; font-size:14px; transform:translateX(-50%); box-shadow:var(--shadow); }
+  @media (max-width:640px) { .cal-row { grid-template-columns:auto minmax(0,1fr); } .cal-row input[type=date] { grid-column:2; } .mini-stats { grid-template-columns:1fr; } .mini-stats div { border-left:0; border-top:1px solid var(--line); } .mini-stats div:first-child { border-top:0; } }
   .low-word { background:var(--warn-soft); color:var(--warn); border-bottom:2px dotted var(--warn); border-radius:3px; padding:0 2px; cursor:help; }
   .quality-note { margin:14px 0 0; padding:10px 14px; border-radius:8px; background:var(--sunken); color:var(--muted); font-size:14px; }
   .quality-note.warn { background:var(--warn-soft); color:var(--warn); }
@@ -216,30 +281,78 @@
 
   <main class="auth-panel">
     <div class="auth-card">
-      <h2 id="auth-title">Welcome back</h2>
-      <p id="auth-sub">Sign in to see your meetings.</p>
-      <div class="segmented" role="group" aria-label="Account options">
-        <button id="tab-signin" type="button" aria-pressed="true">Sign in</button>
-        <button id="tab-signup" type="button" aria-pressed="false">Sign up</button>
-      </div>
-      <form id="auth-form">
-        <label id="name-field" class="field" hidden>Full name
-          <input id="auth-name" name="name" maxlength="80" autocomplete="name" required disabled>
-        </label>
-        <label class="field">Email
-          <input id="auth-email" name="email" type="email" maxlength="254" autocomplete="email" required>
-        </label>
-        <div>
-          <label class="field" for="auth-password">Password</label>
-          <div class="field password-wrap">
-            <input id="auth-password" name="password" type="password" maxlength="128" autocomplete="current-password" aria-describedby="password-hint" required>
-            <button id="password-toggle" class="password-toggle" type="button" aria-label="Show password" aria-pressed="false">Show</button>
-          </div>
-          <p id="password-hint" class="hint" hidden>Use at least 8 characters.</p>
+      <!-- Sign in / sign up -->
+      <div id="panel-main">
+        <h2 id="auth-title">Welcome back</h2>
+        <p id="auth-sub">Sign in to see your meetings.</p>
+        <p id="auth-banner" class="form-error" role="alert" hidden style="margin-bottom:16px"></p>
+        <div id="oauth" class="oauth" hidden>
+          <a id="oauth-microsoft" class="btn btn-oauth btn-block" href="/auth/microsoft/start" hidden>
+            <svg viewBox="0 0 23 23" aria-hidden="true"><path fill="#f35325" d="M1 1h10v10H1z"/><path fill="#81bc06" d="M12 1h10v10H12z"/><path fill="#05a6f0" d="M1 12h10v10H1z"/><path fill="#ffba08" d="M12 12h10v10H12z"/></svg>
+            Continue with Microsoft</a>
+          <a id="oauth-google" class="btn btn-oauth btn-block" href="/auth/google/start" hidden>
+            <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>
+            Continue with Google</a>
+          <div class="divider">or use email</div>
         </div>
-        <p id="auth-error" class="form-error" role="alert" hidden></p>
-        <button id="auth-submit" class="btn btn-primary btn-block" type="submit">Sign in</button>
-      </form>
+        <div class="segmented" role="group" aria-label="Account options">
+          <button id="tab-signin" type="button" aria-pressed="true">Sign in</button>
+          <button id="tab-signup" type="button" aria-pressed="false">Sign up</button>
+        </div>
+        <form id="auth-form">
+          <label id="name-field" class="field" hidden>Full name
+            <input id="auth-name" name="name" maxlength="80" autocomplete="name" required disabled>
+          </label>
+          <label class="field">Email
+            <input id="auth-email" name="email" type="email" maxlength="254" autocomplete="email" required>
+          </label>
+          <div>
+            <div class="label-row">
+              <label class="field" for="auth-password">Password</label>
+              <button id="forgot-link" class="link-btn" type="button">Forgot password?</button>
+            </div>
+            <div class="field password-wrap">
+              <input id="auth-password" name="password" type="password" maxlength="128" autocomplete="current-password" aria-describedby="password-hint" required>
+              <button id="password-toggle" class="password-toggle" type="button" aria-label="Show password" aria-pressed="false">Show</button>
+            </div>
+            <p id="password-hint" class="hint" hidden>Use at least 8 characters.</p>
+          </div>
+          <p id="auth-error" class="form-error" role="alert" hidden></p>
+          <button id="auth-submit" class="btn btn-primary btn-block" type="submit">Sign in</button>
+        </form>
+      </div>
+
+      <!-- Forgot password -->
+      <div id="panel-forgot" hidden>
+        <h2>Reset your password</h2>
+        <p>Enter your email and we'll send you a link to choose a new password.</p>
+        <form id="forgot-form" style="display:grid;gap:16px">
+          <label class="field">Email
+            <input id="forgot-email" type="email" maxlength="254" autocomplete="email" required>
+          </label>
+          <p id="forgot-error" class="form-error" role="alert" hidden></p>
+          <p id="forgot-done" class="form-note" role="status" hidden></p>
+          <button id="forgot-submit" class="btn btn-primary btn-block" type="submit">Send reset link</button>
+        </form>
+        <p class="auth-alt"><button class="link-btn back-to-signin" type="button">Back to sign in</button></p>
+      </div>
+
+      <!-- Choose a new password (from the email link) -->
+      <div id="panel-reset" hidden>
+        <h2>Choose a new password</h2>
+        <p>This also signs you out on every other device.</p>
+        <form id="reset-form" style="display:grid;gap:16px">
+          <label class="field">New password
+            <input id="reset-password" type="password" minlength="8" maxlength="128" autocomplete="new-password" required>
+          </label>
+          <label class="field">Confirm new password
+            <input id="reset-confirm" type="password" minlength="8" maxlength="128" autocomplete="new-password" required>
+          </label>
+          <p id="reset-error" class="form-error" role="alert" hidden></p>
+          <button id="reset-submit" class="btn btn-primary btn-block" type="submit">Save password and sign in</button>
+        </form>
+        <p class="auth-alt"><button class="link-btn back-to-signin" type="button">Back to sign in</button></p>
+      </div>
     </div>
   </main>
 </div>
@@ -249,8 +362,10 @@
     <div class="topbar-inner">
       <div class="brand"><span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4M9 6v12M14 9v6M19 7v10"/></svg></span>Meeting Minutes Bot</div>
       <div class="account">
-        <span id="avatar" class="avatar" aria-hidden="true"></span>
-        <div class="account-text"><strong id="user-name"></strong><span id="user-email"></span></div>
+        <button id="account-open" class="account-btn" type="button" aria-haspopup="dialog" title="Your account">
+          <span id="avatar" class="avatar" aria-hidden="true"></span>
+          <span class="account-text"><strong id="user-name"></strong><span id="user-email"></span></span>
+        </button>
         <button id="signout" class="btn" type="button">Sign out</button>
       </div>
     </div>
@@ -290,12 +405,17 @@
       <section id="results" class="card" aria-labelledby="results-title" hidden>
         <div class="result-head">
           <div>
-            <h2 id="results-title" class="card-title"></h2>
+            <div class="title-row">
+              <h2 id="results-title" class="card-title"></h2>
+              <button id="rename" class="icon-btn plain" type="button" aria-label="Rename meeting" title="Rename">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></svg>
+              </button>
+            </div>
             <p id="result-meta" class="card-sub"></p>
           </div>
           <div class="actions">
             <a id="export-md" class="btn">Download notes</a>
-            <a id="export-ics" class="btn">Add to calendar</a>
+            <button id="calendar-open" class="btn btn-primary" type="button" style="min-height:40px;font-size:14px">Add to calendar</button>
           </div>
         </div>
         <audio id="player" controls hidden aria-label="Spoken recap"></audio>
@@ -303,14 +423,27 @@
           <div class="stat"><b id="stat-decisions"></b><span>Decisions</span></div>
           <div class="stat"><b id="stat-items"></b><span>Action items</span></div>
           <div class="stat"><b id="stat-review"></b><span>Need review</span></div>
+          <div class="stat" hidden><b id="stat-done"></b><span>Done</span></div>
           <div class="stat"><b id="stat-confidence"></b><span>Confidence</span></div>
         </div>
         <p id="quality-note" class="quality-note" hidden></p>
         <div class="block"><h3>Decisions</h3><ul id="decisions" class="decisions"></ul></div>
         <div class="block">
-          <h3>Action items</h3>
-          <p id="items-empty" class="empty" hidden>No action items found.</p>
-          <div id="items-wrap" class="table-wrap"><table id="items-table"><thead><tr><th>Task</th><th>Owner</th><th>Due</th><th>Status</th></tr></thead><tbody id="items"></tbody></table></div>
+          <div class="block-head">
+            <h3>Action items <span id="items-progress" class="save-state"></span></h3>
+            <div class="actions">
+              <button id="items-edit" class="btn btn-sm" type="button">Edit</button>
+              <button id="items-add" class="btn btn-sm" type="button" hidden>Add item</button>
+              <button id="items-cancel" class="btn btn-sm" type="button" hidden>Cancel</button>
+              <button id="items-save" class="btn btn-sm btn-primary" type="button" hidden style="min-height:32px;font-size:13px">Save changes</button>
+            </div>
+          </div>
+          <p id="items-empty" class="empty" hidden>No action items found. Use Edit to add one.</p>
+          <div id="items-wrap" class="table-wrap"><table id="items-table"><thead><tr><th><span class="sr-only">Done</span></th><th>Task</th><th>Owner</th><th>Due</th><th>Status</th></tr></thead><tbody id="items"></tbody></table></div>
+        </div>
+        <div class="block">
+          <div class="block-head"><h3><label for="notes">Quick notes</label></h3><span id="notes-state" class="save-state" aria-live="polite"></span></div>
+          <textarea id="notes" class="notes" maxlength="5000" placeholder="Anything to remember: follow-ups, links, context. Saved automatically."></textarea>
         </div>
         <details id="transcript-details"><summary id="transcript-summary">Transcript</summary><div class="detail-body"><p id="transcript"></p></div></details>
         <details><summary>Key phrases</summary><div class="detail-body"><div id="phrases" class="tags"></div></div></details>
@@ -320,6 +453,10 @@
 
     <aside class="card history" aria-labelledby="history-heading">
       <h2 id="history-heading" class="card-title">Your meetings</h2>
+      <div class="search" role="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="search" type="search" maxlength="100" placeholder="Search titles, people, tasks, notes" aria-label="Search your meetings">
+      </div>
       <ul id="history"></ul>
       <p id="history-empty" hidden>Your saved meetings will appear here.</p>
     </aside>
@@ -327,29 +464,92 @@
   <footer id="build-footer" class="build-footer" hidden></footer>
 </div>
 
+<!-- Confirm calendar events -->
+<dialog id="calendar-dialog" aria-labelledby="calendar-title">
+  <form method="dialog" class="dialog-head">
+    <h2 id="calendar-title">Add to calendar</h2>
+    <button class="icon-btn plain" value="cancel" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  </form>
+  <div class="dialog-body">
+    <p class="card-sub" style="margin:0">Check each date before it goes on your calendar. Untick anything you don't want.</p>
+    <div id="calendar-rows" style="display:grid;gap:10px"></div>
+    <p id="calendar-error" class="form-error" role="alert" hidden></p>
+  </div>
+  <div class="dialog-foot">
+    <button id="calendar-cancel" class="btn" type="button">Cancel</button>
+    <button id="calendar-ics" class="btn btn-primary" type="button" style="min-height:40px;font-size:14px">Confirm and download .ics</button>
+  </div>
+</dialog>
+
+<!-- Account -->
+<dialog id="account-dialog" aria-labelledby="account-title">
+  <form method="dialog" class="dialog-head">
+    <h2 id="account-title">Your account</h2>
+    <button class="icon-btn plain" value="cancel" aria-label="Close"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+  </form>
+  <div class="dialog-body">
+    <dl class="kv">
+      <dt>Name</dt><dd id="acct-name"></dd>
+      <dt>Email</dt><dd id="acct-email"></dd>
+      <dt>Member since</dt><dd id="acct-since"></dd>
+      <dt>Sign-in methods</dt><dd id="acct-methods"></dd>
+    </dl>
+    <div>
+      <p class="section-label" style="margin-bottom:8px">Your transcription quality</p>
+      <div class="mini-stats">
+        <div><b id="acct-count">–</b><span>Transcriptions</span></div>
+        <div><b id="acct-confidence">–</b><span>Avg confidence</span></div>
+        <div><b id="acct-retries">–</b><span>Low-confidence retries</span></div>
+      </div>
+    </div>
+    <form id="password-form" style="display:grid;gap:12px">
+      <p id="password-heading" class="section-label">Change password</p>
+      <label id="current-password-field" class="field">Current password
+        <input id="current-password" type="password" maxlength="128" autocomplete="current-password">
+      </label>
+      <label class="field">New password
+        <input id="new-password" type="password" minlength="8" maxlength="128" autocomplete="new-password" required>
+      </label>
+      <p id="password-error" class="form-error" role="alert" hidden></p>
+      <p id="password-done" class="form-note" role="status" hidden></p>
+      <button id="password-submit" class="btn" type="submit">Save password</button>
+    </form>
+  </div>
+  <div class="dialog-foot">
+    <button id="signout-all" class="btn btn-danger" type="button">Sign out of all devices</button>
+  </div>
+</dialog>
+
+<div id="toast" class="toast" role="status" hidden></div>
+
 <script>
 const $ = id => document.getElementById(id);
 const MAX_SECONDS = 180;
 const TRASH_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>';
-let authMode = "signin", recorder, recordedBlob = null, timerId, activeMeetingId = null;
+let authMode = "signin", recorder, recordedBlob = null, timerId;
+let currentUser = null, current = null, editingItems = null, notesTimer = null, searchTimer = null;
 
+/* ---------- helpers */
 async function api(path, options) {
   const response = await fetch(path, options);
   const body = await response.json().catch(() => ({}));
+  if (response.status === 401 && currentUser && !path.startsWith("/auth/")) {
+    toast("Your session ended. Please sign in again.");
+    setTimeout(() => location.reload(), 1200);
+  }
   if (!response.ok) throw new Error(body.error || "The request failed. Please try again.");
   return body;
 }
-
-function postJson(path, data) {
-  return api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
+function sendJson(path, method, data) {
+  return api(path, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
 }
+const postJson = (path, data) => sendJson(path, "POST", data);
 
 function formatDate(value) {
   const [year, month, day] = String(value).split("-").map(Number);
   if (!year || !month || !day) return value;
   return new Date(year, month - 1, day).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
-
 function plural(count, word) { return `${count} ${word}${count === 1 ? "" : "s"}`; }
 function fill(id, nodes) { $(id).replaceChildren(...nodes); }
 function element(tag, className, text) {
@@ -364,8 +564,25 @@ function cell(row, value, label, className) {
   row.appendChild(td);
   return td;
 }
+function showError(id, message) { $(id).textContent = message; $(id).hidden = !message; }
+let toastTimer;
+function toast(message) {
+  $("toast").textContent = message;
+  $("toast").hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { $("toast").hidden = true; }, 3200);
+}
+async function busy(button, label, work) {
+  const original = button.textContent;
+  button.disabled = true;
+  button.textContent = label;
+  try { return await work(); } finally { button.disabled = false; button.textContent = original; }
+}
 
-/* Sign in and sign up */
+/* ---------- sign in, sign up, forgot and reset */
+function showPanel(name) {
+  ["main", "forgot", "reset"].forEach(panel => { $(`panel-${panel}`).hidden = panel !== name; });
+}
 function setAuthMode(mode) {
   authMode = mode;
   const signingUp = mode === "signup";
@@ -377,13 +594,13 @@ function setAuthMode(mode) {
   $("name-field").hidden = !signingUp;
   $("auth-name").disabled = !signingUp;
   $("password-hint").hidden = !signingUp;
+  $("forgot-link").hidden = signingUp;
   $("auth-password").autocomplete = signingUp ? "new-password" : "current-password";
   if (signingUp) $("auth-password").minLength = 8; else $("auth-password").removeAttribute("minlength");
   $("auth-error").hidden = true;
 }
 $("tab-signin").addEventListener("click", () => { setAuthMode("signin"); $("auth-email").focus(); });
 $("tab-signup").addEventListener("click", () => { setAuthMode("signup"); $("auth-name").focus(); });
-
 $("password-toggle").addEventListener("click", () => {
   const show = $("auth-password").type === "password";
   $("auth-password").type = show ? "text" : "password";
@@ -391,40 +608,68 @@ $("password-toggle").addEventListener("click", () => {
   $("password-toggle").setAttribute("aria-label", show ? "Hide password" : "Show password");
   $("password-toggle").setAttribute("aria-pressed", String(show));
 });
-
 $("auth-form").addEventListener("submit", async event => {
   event.preventDefault();
-  const button = $("auth-submit"), label = button.textContent;
-  button.disabled = true;
-  button.textContent = authMode === "signup" ? "Creating account..." : "Signing in...";
-  $("auth-error").hidden = true;
-  try {
-    const data = { email: $("auth-email").value, password: $("auth-password").value };
-    if (authMode === "signup") data.name = $("auth-name").value;
-    const { user } = await postJson(`/auth/${authMode}`, data);
-    $("auth-form").reset();
-    showWorkspace(user);
-  } catch (error) {
-    $("auth-error").textContent = error.message;
-    $("auth-error").hidden = false;
-  } finally {
-    button.disabled = false;
-    button.textContent = label;
+  showError("auth-error", "");
+  await busy($("auth-submit"), authMode === "signup" ? "Creating account..." : "Signing in...", async () => {
+    try {
+      const data = { email: $("auth-email").value, password: $("auth-password").value };
+      if (authMode === "signup") data.name = $("auth-name").value;
+      const { user } = await postJson(`/auth/${authMode}`, data);
+      $("auth-form").reset();
+      showWorkspace(user);
+    } catch (error) { showError("auth-error", error.message); }
+  });
+});
+
+$("forgot-link").addEventListener("click", () => {
+  $("forgot-email").value = $("auth-email").value;
+  $("forgot-done").hidden = true;
+  showError("forgot-error", "");
+  showPanel("forgot");
+  $("forgot-email").focus();
+});
+document.querySelectorAll(".back-to-signin").forEach(button => button.addEventListener("click", () => {
+  history.replaceState(null, "", "/");
+  showPanel("main");
+}));
+$("forgot-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  showError("forgot-error", "");
+  await busy($("forgot-submit"), "Sending...", async () => {
+    try {
+      const { message } = await postJson("/auth/forgot", { email: $("forgot-email").value });
+      $("forgot-done").textContent = message + " Check your spam folder too.";
+      $("forgot-done").hidden = false;
+    } catch (error) { showError("forgot-error", error.message); }
+  });
+});
+$("reset-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  showError("reset-error", "");
+  if ($("reset-password").value !== $("reset-confirm").value) {
+    showError("reset-error", "The two passwords don't match.");
+    return;
   }
+  await busy($("reset-submit"), "Saving...", async () => {
+    try {
+      const token = new URLSearchParams(location.search).get("reset");
+      const { user } = await postJson("/auth/reset", { token, password: $("reset-password").value });
+      history.replaceState(null, "", "/");
+      showWorkspace(user);
+      toast("Password changed. Other devices were signed out.");
+    } catch (error) { showError("reset-error", error.message); }
+  });
 });
 
 $("signout").addEventListener("click", async () => {
   $("signout").disabled = true;
-  try {
-    await api("/auth/signout", { method: "POST" });
-    location.reload();
-  } catch (error) {
-    $("signout").disabled = false;
-    setStatus(error.message, "error");
-  }
+  try { await api("/auth/signout", { method: "POST" }); location.reload(); }
+  catch (error) { $("signout").disabled = false; toast(error.message); }
 });
 
 function showWorkspace(user) {
+  currentUser = user;
   $("auth-view").hidden = true;
   $("app-view").hidden = false;
   $("user-name").textContent = user.name;
@@ -434,14 +679,55 @@ function showWorkspace(user) {
   loadHistory();
 }
 
-/* New meeting */
-function setStatus(message, state = "") {
-  $("status").textContent = message;
-  $("status").className = state;
-}
+/* ---------- account dialog */
+const METHOD_LABELS = { password: "Email and password", google: "Google", microsoft: "Microsoft" };
+$("account-open").addEventListener("click", async () => {
+  const user = currentUser;
+  $("acct-name").textContent = user.name;
+  $("acct-email").textContent = user.email;
+  $("acct-since").textContent = user.created_at ? new Date(user.created_at).toLocaleDateString() : "–";
+  fill("acct-methods", user.sign_in_methods.map(method => element("span", "chip", METHOD_LABELS[method] || method)));
+  const hasPassword = user.sign_in_methods.includes("password");
+  $("password-heading").textContent = hasPassword ? "Change password" : "Add a password";
+  $("current-password-field").hidden = !hasPassword;
+  $("password-form").reset();
+  $("password-done").hidden = true;
+  showError("password-error", "");
+  $("account-dialog").showModal();
+  try {
+    const stats = await api("/stats?scope=mine");
+    $("acct-count").textContent = stats.total_transcriptions;
+    $("acct-confidence").textContent = stats.avg_confidence == null ? "–" : `${Math.round(stats.avg_confidence * 100)}%`;
+    $("acct-retries").textContent = stats.retries;
+  } catch { /* stats are optional */ }
+});
+$("password-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  showError("password-error", "");
+  await busy($("password-submit"), "Saving...", async () => {
+    try {
+      const { user } = await postJson("/auth/password", {
+        current_password: $("current-password").value, new_password: $("new-password").value });
+      currentUser = user;
+      $("password-form").reset();
+      $("password-done").textContent = "Saved. Every other device was signed out.";
+      $("password-done").hidden = false;
+      $("password-heading").textContent = "Change password";
+      $("current-password-field").hidden = false;
+      fill("acct-methods", user.sign_in_methods.map(method => element("span", "chip", METHOD_LABELS[method] || method)));
+    } catch (error) { showError("password-error", error.message); }
+  });
+});
+$("signout-all").addEventListener("click", async () => {
+  if (!confirm("Sign out on every device, including this one?")) return;
+  await api("/auth/signout-all", { method: "POST" }).catch(() => {});
+  location.reload();
+});
+
+/* ---------- new meeting */
+function setStatus(message, state = "") { $("status").textContent = message; $("status").className = state; }
 function refreshSubmit() { $("submit").disabled = !(recordedBlob || $("file").files.length); }
 function clock(seconds) { return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`; }
-
 $("date").value = new Date().toLocaleDateString("en-CA");
 
 $("record").addEventListener("click", async () => {
@@ -480,7 +766,6 @@ $("record").addEventListener("click", async () => {
     setStatus("Microphone access was blocked. Allow it in your browser, or upload a file.", "error");
   }
 });
-
 $("file").addEventListener("change", () => {
   const file = $("file").files[0];
   $("file-tile").classList.toggle("selected", Boolean(file));
@@ -493,7 +778,6 @@ $("file").addEventListener("change", () => {
   }
   refreshSubmit();
 });
-
 $("submit").addEventListener("click", async () => {
   const form = new FormData();
   if (recordedBlob) {
@@ -505,13 +789,13 @@ $("submit").addEventListener("click", async () => {
   form.append("title", $("title").value);
   form.append("meeting_date", $("date").value);
   form.append("voice", $("voice").value);
-
   $("submit").disabled = true;
-  setStatus("Creating your minutes. This can take a few minutes.", "busy");
+  setStatus("Creating your minutes. This can take a minute or two.", "busy");
   try {
     const meeting = await api("/process", { method: "POST", body: form });
     showMeeting(meeting);
     setStatus("Your minutes are ready.");
+    $("search").value = "";
     loadHistory();
   } catch (error) {
     setStatus(error.message, "error");
@@ -520,44 +804,35 @@ $("submit").addEventListener("click", async () => {
   }
 });
 
-/* Results */
-function showMeeting(meeting) {
-  activeMeetingId = meeting.meeting_id;
+/* ---------- results */
+function statusOf(item) {
+  if (item.done) return ["Done", "badge done"];
+  return item.needs_review ? ["Needs review", "badge review"] : ["Ready", "badge"];
+}
+function showMeeting(meeting, { scroll = true } = {}) {
+  current = meeting;
+  editingItems = null;
   const items = meeting.action_items || [], decisions = meeting.decisions || [];
-  const toReview = items.filter(item => item.needs_review).length;
   const tone = meeting.sentiment.label.charAt(0).toUpperCase() + meeting.sentiment.label.slice(1);
 
   $("results").hidden = false;
   $("results-title").textContent = meeting.title;
   $("result-meta").textContent = `${formatDate(meeting.meeting_date)} · ${tone} tone`;
   $("export-md").href = `/meetings/${encodeURIComponent(meeting.meeting_id)}/export?format=md`;
-  $("export-ics").href = `/meetings/${encodeURIComponent(meeting.meeting_id)}/export?format=ics`;
-  $("export-ics").hidden = !items.some(item => item.due_date);
 
-  $("player").hidden = !meeting.summary_audio;
-  if (meeting.summary_audio) $("player").src = "data:audio/mp3;base64," + meeting.summary_audio;
-  else $("player").removeAttribute("src");
+  if (meeting.summary_audio) { $("player").src = "data:audio/mp3;base64," + meeting.summary_audio; $("player").hidden = false; }
+  else if (!scroll) { /* keep the recap that is already loaded */ }
+  else { $("player").removeAttribute("src"); $("player").hidden = true; }
 
   $("stat-decisions").textContent = decisions.length;
-  $("stat-items").textContent = items.length;
-  $("stat-review").textContent = toReview;
   $("stat-confidence").textContent = `${Math.round(meeting.confidence * 100)}%`;
-
   fill("decisions", decisions.length
     ? decisions.map(decision => element("li", "", decision.text))
     : [element("li", "none", "No decisions found.")]);
 
-  $("items-empty").hidden = items.length > 0;
-  $("items-wrap").hidden = items.length === 0;
-  fill("items", items.map(item => {
-    const row = document.createElement("tr");
-    cell(row, item.task, "Task");
-    cell(row, item.owner || "Unassigned", "Owner", item.owner ? "" : "muted");
-    cell(row, item.due_date ? formatDate(item.due_date) : "No date", "Due", item.due_date ? "" : "muted");
-    cell(row, "", "Status").appendChild(element("span", item.needs_review ? "badge review" : "badge", item.needs_review ? "Needs review" : "Ready"));
-    return row;
-  }));
-
+  renderItems();
+  $("notes").value = meeting.notes || "";
+  $("notes-state").textContent = meeting.notes ? "Saved" : "";
   renderTranscript(meeting);
   renderQualityNote(meeting);
   fill("phrases", (meeting.key_phrases || []).map(phrase => element("span", "tag", phrase)));
@@ -567,45 +842,261 @@ function showMeeting(meeting) {
     return row;
   }));
   markActiveMeeting();
-  $("results").scrollIntoView({ behavior: "smooth", block: "start" });
+  if (scroll) $("results").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
-/* History */
+function renderItems() {
+  const editing = editingItems !== null;
+  const items = editing ? editingItems : (current.action_items || []);
+  const saved = current.action_items || [];
+  const done = saved.filter(item => item.done).length;
+  $("stat-items").textContent = saved.length;
+  $("stat-review").textContent = saved.filter(item => item.needs_review && !item.done).length;
+  $("items-progress").textContent = saved.length ? `${done} of ${saved.length} done` : "";
+  $("calendar-open").disabled = !saved.some(item => item.due_date);
+  $("calendar-open").title = $("calendar-open").disabled ? "No action items have a due date yet" : "";
+  ["items-add", "items-cancel", "items-save"].forEach(id => { $(id).hidden = !editing; });
+  $("items-edit").hidden = editing;
+  $("items-empty").hidden = items.length > 0;
+  $("items-wrap").hidden = items.length === 0;
+
+  fill("items", items.map((item, index) => {
+    const row = document.createElement("tr");
+    row.classList.toggle("done", Boolean(item.done) && !editing);
+    const check = document.createElement("input");
+    check.type = "checkbox";
+    check.className = "done-box";
+    check.checked = Boolean(item.done);
+    check.setAttribute("aria-label", `Mark "${item.task}" done`);
+    check.addEventListener("change", () => {
+      if (editing) { item.done = check.checked; return; }
+      toggleDone(item.id, check.checked);
+    });
+    cell(row, "", "Done").appendChild(check);
+    if (editing) {
+      const input = (value, type, label, key, placeholder) => {
+        const field = document.createElement("input");
+        field.className = "cell-input";
+        field.type = type;
+        field.value = value || "";
+        field.placeholder = placeholder || "";
+        field.setAttribute("aria-label", label);
+        field.addEventListener("input", () => { item[key] = field.value; });
+        return field;
+      };
+      cell(row, "", "Task").appendChild(input(item.task, "text", "Task", "task", "What needs doing"));
+      cell(row, "", "Owner").appendChild(input(item.owner, "text", "Owner", "owner", "Unassigned"));
+      cell(row, "", "Due").appendChild(input(item.due_date, "date", "Due date", "due_date"));
+      const remove = element("button", "icon-btn");
+      remove.type = "button";
+      remove.innerHTML = TRASH_ICON;
+      remove.setAttribute("aria-label", `Remove "${item.task || "item"}"`);
+      remove.addEventListener("click", () => { editingItems.splice(index, 1); renderItems(); });
+      cell(row, "", "Remove").appendChild(remove);
+    } else {
+      cell(row, "", "Task").appendChild(element("span", "task-text", item.task));
+      cell(row, item.owner || "Unassigned", "Owner", item.owner ? "" : "muted");
+      cell(row, item.due_date ? formatDate(item.due_date) : "No date", "Due", item.due_date ? "" : "muted");
+      const [label, cls] = statusOf(item);
+      cell(row, "", "Status").appendChild(element("span", cls, label));
+    }
+    return row;
+  }));
+}
+
+async function saveItems(items) {
+  const updated = await sendJson(`/meetings/${encodeURIComponent(current.meeting_id)}`, "PATCH", { action_items: items });
+  current = { ...current, ...updated, summary_audio: current.summary_audio };
+  return current;
+}
+async function toggleDone(itemId, done) {
+  const items = current.action_items.map(item => item.id === itemId ? { ...item, done } : item);
+  try { await saveItems(items); renderItems(); toast(done ? "Marked done" : "Marked not done"); loadHistory(); }
+  catch (error) { toast(error.message); renderItems(); }
+}
+$("items-edit").addEventListener("click", () => {
+  editingItems = (current.action_items || []).map(item => ({ ...item }));
+  renderItems();
+});
+$("items-cancel").addEventListener("click", () => { editingItems = null; renderItems(); });
+$("items-add").addEventListener("click", () => {
+  editingItems.push({ task: "", owner: "", due_date: "", done: false });
+  renderItems();
+  const inputs = $("items").querySelectorAll("tr:last-child input[type=text]");
+  if (inputs[0]) inputs[0].focus();
+});
+$("items-save").addEventListener("click", () => busy($("items-save"), "Saving...", async () => {
+  const cleaned = editingItems.filter(item => (item.task || "").trim());
+  try {
+    await saveItems(cleaned);
+    editingItems = null;
+    renderItems();
+    toast("Action items saved");
+    loadHistory();
+  } catch (error) { toast(error.message); }
+}));
+
+/* rename */
+$("rename").addEventListener("click", () => {
+  const heading = $("results-title");
+  const input = element("input", "title-input");
+  input.value = current.title;
+  input.maxLength = 120;
+  input.setAttribute("aria-label", "Meeting title");
+  heading.replaceWith(input);
+  input.focus();
+  input.select();
+  let finished = false;
+  const finish = async save => {
+    if (finished) return;
+    finished = true;
+    const title = input.value.trim();
+    input.replaceWith(heading);
+    if (!save || !title || title === current.title) return;
+    try {
+      const updated = await sendJson(`/meetings/${encodeURIComponent(current.meeting_id)}`, "PATCH", { title });
+      current = { ...current, ...updated, summary_audio: current.summary_audio };
+      heading.textContent = current.title;
+      toast("Renamed");
+      loadHistory();
+    } catch (error) { toast(error.message); }
+  };
+  input.addEventListener("keydown", event => {
+    if (event.key === "Enter") finish(true);
+    if (event.key === "Escape") finish(false);
+  });
+  input.addEventListener("blur", () => finish(true));
+});
+
+/* quick notes: saved automatically */
+$("notes").addEventListener("input", () => {
+  $("notes-state").textContent = "Typing...";
+  clearTimeout(notesTimer);
+  const meetingId = current.meeting_id, notes = $("notes").value;
+  notesTimer = setTimeout(async () => {
+    $("notes-state").textContent = "Saving...";
+    try {
+      await sendJson(`/meetings/${encodeURIComponent(meetingId)}`, "PATCH", { notes });
+      if (current && current.meeting_id === meetingId) current.notes = notes;
+      $("notes-state").textContent = "Saved";
+      loadHistory();
+    } catch (error) { $("notes-state").textContent = error.message; }
+  }, 800);
+});
+
+/* ---------- calendar: confirm dates, then add */
+function nextDay(iso) {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
+}
+function googleLink(item) {
+  const params = new URLSearchParams({
+    action: "TEMPLATE",
+    text: `${item.task} (${item.owner || "Unassigned"})`,
+    dates: `${item.due_date.replaceAll("-", "")}/${nextDay(item.due_date).replaceAll("-", "")}`,
+    details: `From meeting: ${current.title}`,
+  });
+  return `https://calendar.google.com/calendar/render?${params}`;
+}
+function outlookLink(item) {
+  const params = new URLSearchParams({
+    path: "/calendar/action/compose", rru: "addevent", allday: "true",
+    subject: `${item.task} (${item.owner || "Unassigned"})`,
+    startdt: item.due_date, enddt: nextDay(item.due_date),
+    body: `From meeting: ${current.title}`,
+  });
+  return `https://outlook.live.com/calendar/0/deeplink/compose?${params}`;
+}
+let calendarDraft = [];
+function renderCalendarRows() {
+  fill("calendar-rows", calendarDraft.map(item => {
+    const row = element("div", "cal-row");
+    row.classList.toggle("off", !item.include);
+    const check = document.createElement("input");
+    check.type = "checkbox";
+    check.className = "done-box";
+    check.checked = item.include;
+    check.setAttribute("aria-label", `Include "${item.task}"`);
+    check.addEventListener("change", () => { item.include = check.checked; renderCalendarRows(); });
+    const text = element("div");
+    text.append(element("strong", "", item.task), element("span", "who", item.owner || "Unassigned"));
+    const date = document.createElement("input");
+    date.type = "date";
+    date.className = "cell-input";
+    date.value = item.due_date || "";
+    date.setAttribute("aria-label", `Date for "${item.task}"`);
+    date.addEventListener("change", () => { item.due_date = date.value; if (date.value) item.include = true; renderCalendarRows(); });
+    row.append(check, text, date);
+    if (item.include && item.due_date) {
+      const links = element("div", "cal-links");
+      const google = element("a", "btn btn-sm", "Add to Google Calendar");
+      google.href = googleLink(item); google.target = "_blank"; google.rel = "noopener";
+      const outlook = element("a", "btn btn-sm", "Add to Outlook");
+      outlook.href = outlookLink(item); outlook.target = "_blank"; outlook.rel = "noopener";
+      links.append(google, outlook);
+      row.append(links);
+    }
+    return row;
+  }));
+  const count = calendarDraft.filter(item => item.include && item.due_date).length;
+  $("calendar-ics").textContent = count ? `Confirm and download ${plural(count, "event")} (.ics)` : "Pick at least one dated item";
+  $("calendar-ics").disabled = count === 0;
+}
+$("calendar-open").addEventListener("click", () => {
+  calendarDraft = (current.action_items || []).filter(item => !item.done)
+    .map(item => ({ ...item, include: Boolean(item.due_date) }));
+  showError("calendar-error", "");
+  renderCalendarRows();
+  $("calendar-dialog").showModal();
+});
+$("calendar-cancel").addEventListener("click", () => $("calendar-dialog").close());
+$("calendar-ics").addEventListener("click", () => busy($("calendar-ics"), "Saving...", async () => {
+  try {
+    // Save any date the user corrected, so the meeting and the calendar agree.
+    const changed = new Map(calendarDraft.map(item => [item.id, item.due_date || null]));
+    const items = current.action_items.map(item =>
+      changed.has(item.id) && changed.get(item.id) !== item.due_date ? { ...item, due_date: changed.get(item.id) } : item);
+    if (items.some((item, i) => item !== current.action_items[i])) { await saveItems(items); renderItems(); }
+    const selected = calendarDraft.filter(item => item.include && item.due_date).map(item => item.id);
+    location.href = `/meetings/${encodeURIComponent(current.meeting_id)}/export?format=ics&items=${selected.join(",")}`;
+    $("calendar-dialog").close();
+    toast("Calendar file downloaded. Open it to add the events.");
+  } catch (error) { showError("calendar-error", error.message); }
+}));
+
+/* ---------- history and search */
 function markActiveMeeting() {
   document.querySelectorAll(".history-item").forEach(item => {
-    item.classList.toggle("active", item.dataset.id === activeMeetingId);
+    item.classList.toggle("active", Boolean(current) && item.dataset.id === current.meeting_id);
   });
 }
-
 async function openMeeting(meetingId) {
-  try {
-    showMeeting(await api(`/meetings/${encodeURIComponent(meetingId)}`));
-  } catch (error) {
-    setStatus(error.message, "error");
-  }
+  try { showMeeting(await api(`/meetings/${encodeURIComponent(meetingId)}`)); }
+  catch (error) { toast(error.message); }
 }
-
 async function removeMeeting(meeting) {
   if (!confirm(`Delete "${meeting.title}"? This cannot be undone.`)) return;
   try {
     await api(`/meetings/${encodeURIComponent(meeting.meeting_id)}`, { method: "DELETE" });
-    if (activeMeetingId === meeting.meeting_id) { activeMeetingId = null; $("results").hidden = true; }
+    if (current && current.meeting_id === meeting.meeting_id) { current = null; $("results").hidden = true; }
+    toast("Meeting deleted");
     loadHistory();
-  } catch (error) {
-    setStatus(error.message, "error");
-  }
+  } catch (error) { toast(error.message); }
 }
-
 async function loadHistory() {
+  const query = $("search").value.trim();
   try {
-    const { meetings } = await api("/meetings");
+    const { meetings } = await api(query ? `/meetings?q=${encodeURIComponent(query)}` : "/meetings");
+    $("history-empty").textContent = query ? `No meetings match "${query}".` : "Your saved meetings will appear here.";
     $("history-empty").hidden = meetings.length > 0;
     fill("history", meetings.map(meeting => {
       const item = element("li", "history-item");
       item.dataset.id = meeting.meeting_id;
       const open = element("button", "history-open");
       open.type = "button";
-      open.append(element("strong", "", meeting.title), element("span", "", `${formatDate(meeting.meeting_date)} · ${plural(meeting.action_item_count, "task")}`));
+      const title = element("strong", "", meeting.title);
+      if (meeting.has_notes) { const dot = element("span", "note-dot"); dot.title = "Has notes"; title.append(dot); }
+      open.append(title, element("span", "", `${formatDate(meeting.meeting_date)} · ${plural(meeting.action_item_count, "task")}`));
       open.addEventListener("click", () => openMeeting(meeting.meeting_id));
       const remove = element("button", "icon-btn");
       remove.type = "button";
@@ -616,12 +1107,11 @@ async function loadHistory() {
       return item;
     }));
     markActiveMeeting();
-  } catch (error) {
-    setStatus(error.message, "error");
-  }
+  } catch (error) { toast(error.message); }
 }
+$("search").addEventListener("input", () => { clearTimeout(searchTimer); searchTimer = setTimeout(loadHistory, 250); });
 
-/* Part H: highlight words Azure Speech was less than 70% sure about */
+/* ---------- Part H: highlight words Azure Speech was less than 70% sure about */
 function renderTranscript(meeting) {
   const box = $("transcript");
   box.textContent = "";
@@ -643,30 +1133,26 @@ function renderTranscript(meeting) {
   $("transcript-summary").textContent = lowWords.length
     ? `Transcript · ${plural(lowWords.length, "word")} to double-check`
     : "Transcript";
-  if (lowWords.length) $("transcript-details").open = true;
+  $("transcript-details").open = lowWords.length > 0;
 }
-
 function renderQualityNote(meeting) {
   const note = $("quality-note"), retry = meeting.retry;
   const pct = value => `${Math.round(value * 100)}%`;
   note.hidden = true;
   note.className = "quality-note";
-  if (!retry) return;
-  if (retry.attempted) {
-    const improved = retry.chosen_language !== retry.first_language;
-    note.innerHTML = "";
-    note.append(element("b", "", "Low confidence, so we tried again. "),
-      improved
-        ? `${retry.first_language} scored ${pct(retry.first_confidence)}; ${retry.retry_language} scored ${pct(retry.retry_confidence)}, so the ${retry.retry_language} transcript is shown.`
-        : retry.retry_confidence == null
-          ? `${retry.first_language} scored ${pct(retry.first_confidence)}; the ${retry.retry_language} retry did not finish, so the first transcript is kept.`
-          : `${retry.first_language} scored ${pct(retry.first_confidence)}; ${retry.retry_language} scored ${pct(retry.retry_confidence)}, so the first transcript is kept.`);
-    note.classList.toggle("warn", meeting.confidence < retry.threshold);
-    note.hidden = false;
-  }
+  if (!retry || !retry.attempted) return;
+  const improved = retry.chosen_language !== retry.first_language;
+  note.replaceChildren(element("b", "", "Low confidence, so we tried again. "),
+    improved
+      ? `${retry.first_language} scored ${pct(retry.first_confidence)}; ${retry.retry_language} scored ${pct(retry.retry_confidence)}, so the ${retry.retry_language} transcript is shown.`
+      : retry.retry_confidence == null
+        ? `${retry.first_language} scored ${pct(retry.first_confidence)}; the ${retry.retry_language} retry did not finish, so the first transcript is kept.`
+        : `${retry.first_language} scored ${pct(retry.first_confidence)}; ${retry.retry_language} scored ${pct(retry.retry_confidence)}, so the first transcript is kept.`);
+  note.classList.toggle("warn", meeting.confidence < retry.threshold);
+  note.hidden = false;
 }
 
-/* Build footer: shows which commit GitHub Actions deployed */
+/* ---------- build footer */
 fetch("/version").then(r => r.json()).then(info => {
   if (info.source !== "github-actions") return;
   const when = info.deployed_at ? new Date(info.deployed_at).toLocaleString() : "";
@@ -674,10 +1160,21 @@ fetch("/version").then(r => r.json()).then(info => {
   $("build-footer").hidden = false;
 }).catch(() => {});
 
-/* Start */
+/* ---------- start */
 setAuthMode("signin");
+const params = new URLSearchParams(location.search);
+if (params.get("auth_error")) {
+  showError("auth-banner", params.get("auth_error"));
+  history.replaceState(null, "", "/");
+}
 api("/auth/me")
-  .then(({ user }) => { if (user) showWorkspace(user); else $("auth-view").hidden = false; })
+  .then(({ user, providers }) => {
+    $("oauth-google").hidden = !providers.google;
+    $("oauth-microsoft").hidden = !providers.microsoft;
+    $("oauth").hidden = !(providers.google || providers.microsoft);
+    if (params.get("reset")) { $("auth-view").hidden = false; showPanel("reset"); return; }
+    if (user) showWorkspace(user); else $("auth-view").hidden = false;
+  })
   .catch(() => { $("auth-view").hidden = false; });
 </script>
 </body>

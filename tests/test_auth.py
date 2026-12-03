@@ -36,7 +36,9 @@ def test_signup_signs_in_and_never_returns_the_password(clients):
     client, _ = clients
     response = client.post("/auth/signup", json=ACCOUNT)
     assert response.status_code == 201
-    assert response.get_json() == {"user": {"name": "Maya Lee", "email": "maya@example.com"}}
+    user = response.get_json()["user"]
+    assert (user["name"], user["email"], user["sign_in_methods"]) == ("Maya Lee", "maya@example.com", ["password"])
+    assert "password_hash" not in user
     assert client.get("/auth/me").get_json()["user"]["email"] == "maya@example.com"
 
     saved = next(iter(storage.get_store().users.values()))
@@ -47,7 +49,7 @@ def test_signin_and_signout(clients):
     client, other = clients
     client.post("/auth/signup", json=ACCOUNT)
     client.post("/auth/signout")
-    assert client.get("/auth/me").get_json() == {"user": None}
+    assert client.get("/auth/me").get_json()["user"] is None
 
     assert other.post("/auth/signin", json={**ACCOUNT, "password": "wrong-password"}).status_code == 401
     assert other.post("/auth/signin", json={"email": "nobody@example.com", "password": "x"}).status_code == 401
@@ -97,8 +99,9 @@ def test_signed_out_callers_cannot_read_account_meetings(clients):
     owner, anonymous = clients
     owner.post("/auth/signup", json=ACCOUNT)
     meeting_id = upload(owner).get_json()["meeting_id"]
-    assert anonymous.get("/meetings").get_json() == {"meetings": []}
-    assert anonymous.get(f"/meetings/{meeting_id}").status_code == 404
+    assert anonymous.get("/meetings").status_code == 401
+    assert anonymous.get(f"/meetings/{meeting_id}").status_code == 401
+    assert upload(anonymous).status_code == 401
 
 
 def test_auth_events_are_logged_without_email(caplog):

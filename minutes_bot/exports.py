@@ -15,13 +15,16 @@ def to_markdown(meeting: dict) -> str:
         lines += ["| Task | Owner | Due date | Status |", "| --- | --- | --- | --- |"]
         for item in items:
             task = item["task"].replace("|", "\\|")
-            status = "Needs review" if item.get("needs_review") else "Ready"
+            status = ("Done" if item.get("done")
+                      else "Needs review" if item.get("needs_review") else "Ready")
             lines.append(
                 f"| {task} | {item.get('owner') or 'Unassigned'} | {item.get('due_date') or 'No date'} | {status} |"
             )
     else:
         lines.append("No action items recorded.")
 
+    if meeting.get("notes"):
+        lines += ["", "## Notes", "", meeting["notes"]]
     lines += ["", "## Transcript", "", meeting.get("transcript", ""), ""]
     return "\n".join(lines)
 

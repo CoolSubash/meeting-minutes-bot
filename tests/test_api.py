@@ -13,7 +13,7 @@ TRANSCRIPT = "We decided to launch on March 3. Sarah will send the budget by Fri
 
 
 @pytest.fixture
-def client(monkeypatch):
+def client(monkeypatch, signed_in):
     monkeypatch.delenv("COSMOS_ENDPOINT", raising=False)
     monkeypatch.delenv("COSMOS_KEY", raising=False)
     storage.reset_store()
@@ -32,7 +32,7 @@ def client(monkeypatch):
     monkeypatch.setattr(app_module, "synthesize", lambda text, voice: {
         "summary_audio": "QUJD", "char_count": len(text), "voice": voice,
     })
-    return app_module.app.test_client()
+    return signed_in(app_module.app.test_client())
 
 
 def post_audio(client, filename="meeting.wav", **fields):
@@ -168,7 +168,7 @@ def test_pipeline_writes_a_structured_log_without_transcript_text(client, caplog
     assert record.action_items == 1
     assert record.confidence == 0.93
     assert record.retried is False
-    assert record.user == "anonymous"
+    assert len(record.user) == 12  # a short hash, never the email
     assert record.total_ms >= 0
     assert all(TRANSCRIPT not in str(value) for value in vars(record).values())
 

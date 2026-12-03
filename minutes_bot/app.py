@@ -20,7 +20,8 @@ from flask import Flask, Response, jsonify, request, send_from_directory
 from opentelemetry import trace
 from werkzeug.exceptions import HTTPException, RequestEntityTooLarge
 
-from .auth import auth_bp, current_user_id
+from . import security
+from .auth import auth_bp, current_user_id, load_session_user, require_user
 from .build_info import build_info
 from .confidence import confidence_stats, log_transcription, transcribe_with_retry
 from .errors import PipelineError
@@ -42,7 +43,7 @@ from .speech_service import (
     synthesize,
     transcribe,
 )
-from .storage import get_store
+from .storage import MAX_QUERY, get_store
 
 app = Flask(__name__, static_folder="static", static_url_path="/static")
 app.config.update(
@@ -55,6 +56,8 @@ app.config.update(
     SESSION_COOKIE_SECURE=bool(os.environ.get("WEBSITE_SITE_NAME")),
 )
 app.register_blueprint(auth_bp)
+security.install(app)
+app.before_request(load_session_user)
 
 PRIVATE_MEETING_FIELDS = {"id", "owner_id"}
 
@@ -136,6 +139,7 @@ def index():
 
 @app.post("/transcribe")
 def transcribe_endpoint():
+    require_user()
     upload, extension = audio_upload()
     with tempfile.TemporaryDirectory() as folder:
         return jsonify(transcribe_upload(upload, extension, folder))
@@ -143,6 +147,7 @@ def transcribe_endpoint():
 
 @app.post("/analyze")
 def analyze_endpoint():
+    require_user()
     body = request.get_json(silent=True) or {}
     text = body.get("text")
     if not isinstance(text, str) or not text.strip():
@@ -154,6 +159,8 @@ def analyze_endpoint():
 def process():
     audio_format = "unknown"
     try:
+        user = require_user()
+        security.check_and_hit("process_user", user["id"])
         upload, audio_format = audio_upload()
         title = (request.form.get("title") or "Untitled meeting").strip()[:120]
         meeting_date = parse_meeting_date(request.form.get("meeting_date"))
@@ -261,15 +268,82 @@ def public_meeting(meeting: dict) -> dict:
 
 def require_meeting(meeting_id: str) -> dict:
     """Return a meeting only to its owner; other callers see it as missing."""
+    user = require_user()
     meeting = get_store().get(meeting_id)
-    if meeting is None or meeting.get("owner_id") != current_user_id():
+    if meeting is None or meeting.get("owner_id") != user["id"]:
         raise PipelineError("Meeting not found.", 404)
     return meeting
 
 
 @app.get("/meetings")
 def list_meetings():
-    return jsonify({"meetings": get_store().list(current_user_id())})
+    user = require_user()
+    query = (request.args.get("q") or "").strip()[:MAX_QUERY] or None
+    meetings = get_store().list(user["id"], query)
+    return jsonify({"meetings": meetings, **({"query": query} if query else {})})
+
+
+MAX_NOTES = 5000
+
+
+def _clean_items(raw, existing: list[dict]) -> list[dict]:
+    if not isinstance(raw, list) or len(raw) > 50:
+        raise PipelineError("action_items must be a list of at most 50 items.", 400)
+    known = {item["id"] for item in existing}
+    used, cleaned = set(), []
+    for entry in raw:
+        if not isinstance(entry, dict):
+            raise PipelineError("Each action item must be an object.", 400)
+        task = str(entry.get("task") or "").strip()[:300]
+        if not task:
+            raise PipelineError("Every action item needs a task.", 400)
+        owner = str(entry.get("owner") or "").strip()[:80] or None
+        due = entry.get("due_date") or None
+        if due is not None:
+            try:
+                due = date.fromisoformat(str(due)).isoformat()
+            except ValueError as error:
+                raise PipelineError("due_date must use the format YYYY-MM-DD.", 400) from error
+        item_id = entry.get("id") if entry.get("id") in known and entry.get("id") not in used else None
+        if item_id is None:
+            item_id = next(f"a{n}" for n in range(1, 1000) if f"a{n}" not in known | used)
+        used.add(item_id)
+        cleaned.append({"id": item_id, "task": task, "owner": owner, "due_date": due,
+                        "needs_review": owner is None or due is None, "done": bool(entry.get("done"))})
+    return cleaned
+
+
+@app.patch("/meetings/<meeting_id>")
+def update_meeting(meeting_id: str):
+    """Edit the title, quick notes or action items (owner, due date, done) of your meeting."""
+    meeting = require_meeting(meeting_id)
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict) or not body:
+        raise PipelineError("Send JSON with title, notes or action_items.", 400)
+    changed = []
+    if "title" in body:
+        title = str(body["title"] or "").strip()[:120]
+        if not title:
+            raise PipelineError("The title can't be empty.", 400)
+        meeting["title"] = title
+        changed.append("title")
+    if "notes" in body:
+        notes = body["notes"] if isinstance(body["notes"], str) else ""
+        if len(notes) > MAX_NOTES:
+            raise PipelineError(f"Notes can be at most {MAX_NOTES} characters.", 400)
+        meeting["notes"] = notes
+        changed.append("notes")
+    if "action_items" in body:
+        meeting["action_items"] = _clean_items(body["action_items"], meeting.get("action_items", []))
+        meeting["action_item_count"] = len(meeting["action_items"])
+        changed.append("action_items")
+    if not changed:
+        raise PipelineError("Nothing to update.", 400)
+    meeting["updated_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    get_store().save(meeting)
+    log_event("meeting.updated", meeting_id=meeting_id, fields=",".join(changed),
+              user=user_ref(current_user_id()))
+    return jsonify(public_meeting(meeting))
 
 
 @app.get("/meetings/<meeting_id>")
@@ -284,6 +358,10 @@ def export_meeting(meeting_id: str):
     if export_format == "md":
         body, mimetype = to_markdown(meeting), "text/markdown"
     elif export_format == "ics":
+        selected = {part for part in (request.args.get("items") or "").split(",") if part}
+        if selected:  # only the items the user confirmed in the calendar dialog
+            meeting = {**meeting, "action_items": [i for i in meeting.get("action_items", [])
+                                                   if i["id"] in selected]}
         if not dated_items(meeting):
             raise PipelineError("This meeting has no action items with due dates.", 409)
         body, mimetype = to_ics(meeting), "text/calendar"

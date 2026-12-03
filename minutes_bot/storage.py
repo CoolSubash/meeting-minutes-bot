@@ -6,17 +6,30 @@ import os
 from .errors import PipelineError
 
 TTL_SECONDS = 30 * 24 * 60 * 60
-SUMMARY_FIELDS = ("id", "title", "meeting_date", "decision_count", "action_item_count")
+SUMMARY_FIELDS = ("id", "title", "meeting_date", "decision_count", "action_item_count", "notes")
+MAX_QUERY = 100
 
 
 def _summary(meeting: dict) -> dict:
-    return {
+    summary = {
         "meeting_id": meeting["id"],
         "title": meeting["title"],
         "meeting_date": meeting["meeting_date"],
         "decision_count": meeting["decision_count"],
         "action_item_count": meeting["action_item_count"],
     }
+    if meeting.get("notes"):
+        summary["has_notes"] = True
+    return summary
+
+
+def _matches(meeting: dict, query: str) -> bool:
+    q = query.lower()
+    fields = [meeting.get("title"), meeting.get("transcript"), meeting.get("notes")]
+    for item in meeting.get("action_items", []):
+        fields += [item.get("task"), item.get("owner")]
+    fields += [d.get("text") for d in meeting.get("decisions", [])]
+    return any(q in (value or "").lower() for value in fields)
 
 
 def _public(meeting: dict) -> dict:
@@ -35,13 +48,18 @@ class MemoryStore:
         return True
 
     def get_user(self, user_id: str) -> dict | None:
-        return self.users.get(user_id)
+        user = self.users.get(user_id)
+        return dict(user) if user else None
+
+    def save_user(self, user: dict) -> None:
+        self.users[user["id"]] = dict(user)
 
     def save(self, meeting: dict) -> None:
         self.meetings[meeting["id"]] = meeting
 
-    def list(self, owner_id: str | None = None) -> list[dict]:
-        owned = [m for m in self.meetings.values() if m.get("owner_id") == owner_id]
+    def list(self, owner_id: str | None = None, query: str | None = None) -> list[dict]:
+        owned = [m for m in self.meetings.values() if m.get("owner_id") == owner_id
+                 and (not query or _matches(m, query))]
         ordered = sorted(owned, key=lambda m: m["meeting_date"], reverse=True)
         return [_summary(meeting) for meeting in ordered]
 
@@ -88,15 +106,27 @@ class CosmosStore:
         except CosmosResourceNotFoundError:
             return None
 
+    def save_user(self, user: dict) -> None:
+        self.users.upsert_item(user)
+
     def save(self, meeting: dict) -> None:
         self.container.upsert_item(meeting)
 
-    def list(self, owner_id: str | None = None) -> list[dict]:
+    def list(self, owner_id: str | None = None, query: str | None = None) -> list[dict]:
         owner_filter = "c.owner_id = @owner_id" if owner_id else "NOT IS_DEFINED(c.owner_id)"
-        fields = ", ".join("c." + field for field in SUMMARY_FIELDS)
-        query = f"SELECT {fields} FROM c WHERE {owner_filter} ORDER BY c.meeting_date DESC"
         parameters = [{"name": "@owner_id", "value": owner_id}] if owner_id else []
-        items = self.container.query_items(query, parameters=parameters, enable_cross_partition_query=True)
+        search = ""
+        if query:
+            # Parameterized, case-insensitive search over the meeting and its action items.
+            search = (" AND (CONTAINS(c.title, @q, true) OR CONTAINS(c.transcript, @q, true)"
+                      " OR CONTAINS(c.notes, @q, true)"
+                      " OR EXISTS(SELECT VALUE d FROM d IN c.decisions WHERE CONTAINS(d.text, @q, true))"
+                      " OR EXISTS(SELECT VALUE i FROM i IN c.action_items"
+                      " WHERE CONTAINS(i.task, @q, true) OR CONTAINS(i.owner, @q, true)))")
+            parameters.append({"name": "@q", "value": query})
+        fields = ", ".join("c." + field for field in SUMMARY_FIELDS)
+        sql = f"SELECT {fields} FROM c WHERE {owner_filter}{search} ORDER BY c.meeting_date DESC"
+        items = self.container.query_items(sql, parameters=parameters, enable_cross_partition_query=True)
         return [_summary(item) for item in items]
 
     def get(self, meeting_id: str) -> dict | None:
