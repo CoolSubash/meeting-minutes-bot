@@ -1358,10 +1358,11 @@ $("delete-form").addEventListener("submit", event => {
    server after you stop. If anything fails, recording carries on without captions. */
 let liveEnabled = false, liveSession = null, sdkLoading = null;
 const SDK_BASE = "/static/vendor/speech-sdk/";
-$("live-toggle").checked = localStorage.getItem("live-captions") !== "off";
+const savedCaptions = (() => { try { return localStorage.getItem("live-captions"); } catch { return null; } })();
+$("live-toggle").checked = savedCaptions !== "off";
 $("live-toggle").addEventListener("change", () => {
-  localStorage.setItem("live-captions", $("live-toggle").checked ? "on" : "off");
   if (!$("live-toggle").checked) { stopCaptions(); hideCaptions(); }
+  try { localStorage.setItem("live-captions", $("live-toggle").checked ? "on" : "off"); } catch { /* private mode */ }
 });
 
 function loadSpeechSdk() {
@@ -1408,11 +1409,15 @@ async function startCaptions(stream) {
     const recognizer = new sdk.SpeechRecognizer(config, audio);
     session.recognizer = recognizer;
     const box = $("live-text");
+    // Late results from a stopped session may still land, but never in a newer recording.
+    const mine = () => liveSession === session || liveSession === null;
     recognizer.recognizing = (_sender, event) => {
+      if (session.stopped) return;
       $("live-partial").textContent = event.result.text;
       box.scrollTop = box.scrollHeight;
     };
     recognizer.recognized = (_sender, event) => {
+      if (!mine()) return;
       if (event.result.reason === sdk.ResultReason.RecognizedSpeech && event.result.text) {
         $("live-final").append(event.result.text + " ");
       }
@@ -1430,6 +1435,7 @@ async function startCaptions(stream) {
       error => { setCaptionState("Live captions are unavailable. Your recording is still going.", false); reportError(`live captions: ${error}`, "captions"); });
   } catch (error) {
     if (!session.stopped) setCaptionState(`Live captions are unavailable (${error.message}). Your recording is still going.`, false);
+    reportError(`live captions setup: ${error.message}`, "captions");
   }
 }
 

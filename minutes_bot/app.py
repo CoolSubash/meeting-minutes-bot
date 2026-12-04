@@ -8,6 +8,7 @@ from .telemetry import init_telemetry
 init_telemetry()
 
 import logging
+import copy
 import os
 import re
 import secrets
@@ -409,8 +410,10 @@ def _clean_items(raw, existing: list[dict]) -> list[dict]:
 
 @app.patch("/meetings/<meeting_id>")
 def update_meeting(meeting_id: str):
-    """Edit the title, quick notes or action items (owner, due date, done) of your meeting."""
-    meeting = require_meeting(meeting_id)
+    """Edit the title, quick notes, action items or speaker names of your meeting.
+
+    Works on a copy, so a request that fails validation half-way changes nothing."""
+    meeting = copy.deepcopy(require_meeting(meeting_id))
     body = request.get_json(silent=True)
     if not isinstance(body, dict) or not body:
         raise PipelineError("Send JSON with title, notes or action_items.", 400)
@@ -427,13 +430,13 @@ def update_meeting(meeting_id: str):
             raise PipelineError(f"Notes can be at most {MAX_NOTES} characters.", 400)
         meeting["notes"] = notes
         changed.append("notes")
-    if "speakers" in body:
-        _rename_speakers(meeting, body["speakers"])
-        changed.append("speakers")
     if "action_items" in body:
         meeting["action_items"] = _clean_items(body["action_items"], meeting.get("action_items", []))
         meeting["action_item_count"] = len(meeting["action_items"])
         changed.append("action_items")
+    if "speakers" in body:  # after the items, so owners in a combined request are renamed too
+        _rename_speakers(meeting, body["speakers"])
+        changed.append("speakers")
     if not changed:
         raise PipelineError("Nothing to update.", 400)
     meeting["updated_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -453,6 +456,8 @@ def _rename_speakers(meeting: dict, names) -> None:
     renames = {}
     for old, new in names.items():
         new = " ".join(str(new or "").split())
+        if old not in current and new in current:
+            continue  # already renamed (a retried request)
         if old not in current:
             raise PipelineError(f"There is no speaker called {old!r} in this meeting.", 400)
         if not new or len(new) > 60:

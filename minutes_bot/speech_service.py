@@ -172,7 +172,7 @@ def _build_result(segments: list[dict], language: str = "en-US") -> dict:
             })
     turns = speaker_turns(segments)
     return {
-        "transcript": " ".join(s["text"] for s in segments if s["text"]).strip(),
+        "transcript": " ".join(s["text"].strip() for s in segments if (s.get("text") or "").strip()),
         "language": language,
         "duration_seconds": round(duration, 2),
         "confidence": round(weighted / weight, 3) if weight else 0.0,
@@ -195,7 +195,7 @@ def speaker_turns(segments: list[dict]) -> list[dict]:
     position = 0
     for segment in segments:
         text = (segment.get("text") or "").strip()
-        if not segment.get("text"):
+        if not text:
             continue
         raw = segment.get("speaker")
         if raw and raw != "Unknown":
@@ -208,7 +208,7 @@ def speaker_turns(segments: list[dict]) -> list[dict]:
             turns[-1]["text"] += " " + text
         else:
             turns.append({"speaker": speaker, "start": position, "at": seconds, "text": text})
-        position += len(segment["text"]) + 1
+        position += len(text) + 1
     return turns
 
 

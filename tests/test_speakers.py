@@ -141,3 +141,30 @@ def test_auth_me_says_whether_live_captions_work(client, monkeypatch):
     assert client.get("/auth/me").get_json()["live_captions"] is True
     monkeypatch.delenv("AZURE_SPEECH_KEY")
     assert client.get("/auth/me").get_json()["live_captions"] is False
+
+
+def test_failed_patch_changes_nothing_and_combined_patch_renames_supplied_owners(client):
+    meeting = make_meeting(client)
+    url = f"/meetings/{meeting['meeting_id']}"
+    bad = client.patch(url, json={"speakers": {"Speaker 2": "Jordan"}, "action_items": "nope"})
+    assert bad.status_code == 400
+    assert client.get(url).get_json()["turns"][1]["speaker"] == "Speaker 2"      # untouched
+    items = client.get(url).get_json()["action_items"]
+    updated = client.patch(url, json={"speakers": {"Speaker 2": "Jordan"}, "action_items": items}).get_json()
+    assert "Speaker 2" not in [i["owner"] for i in updated["action_items"]]
+    assert "Jordan" in [i["owner"] for i in updated["action_items"]]
+
+
+def test_retried_rename_succeeds_and_search_finds_speaker_names(client):
+    meeting = make_meeting(client)
+    url = f"/meetings/{meeting['meeting_id']}"
+    for _ in range(2):
+        assert client.patch(url, json={"speakers": {"Speaker 2": "Jordan"}}).status_code == 200
+    assert [m["meeting_id"] for m in client.get("/meetings?q=jordan").get_json()["meetings"]] == [meeting["meeting_id"]]
+
+
+def test_whitespace_around_segments_keeps_offsets_in_line():
+    segments = [{"text": " We will ship it. ", "speaker": "Guest-1"}, {"text": "  I will write the docs. ", "speaker": "Guest-2"}]
+    result = speech_service._build_result([{**s, "best": {}} for s in segments])
+    second = result["turns"][1]
+    assert result["transcript"][second["start"]:] == "I will write the docs."

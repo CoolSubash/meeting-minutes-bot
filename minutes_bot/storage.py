@@ -32,6 +32,7 @@ def _matches(meeting: dict, query: str) -> bool:
     for item in meeting.get("action_items", []):
         fields += [item.get("task"), item.get("owner")]
     fields += [d.get("text") for d in meeting.get("decisions", [])]
+    fields += [t.get("speaker") for t in meeting.get("turns", [])]
     return any(q in (value or "").lower() for value in fields)
 
 
@@ -146,7 +147,8 @@ class CosmosStore:
                       " OR CONTAINS(c.notes, @q, true)"
                       " OR EXISTS(SELECT VALUE d FROM d IN c.decisions WHERE CONTAINS(d.text, @q, true))"
                       " OR EXISTS(SELECT VALUE i FROM i IN c.action_items"
-                      " WHERE CONTAINS(i.task, @q, true) OR CONTAINS(i.owner, @q, true)))")
+                      " WHERE CONTAINS(i.task, @q, true) OR CONTAINS(i.owner, @q, true))"
+                      " OR EXISTS(SELECT VALUE t FROM t IN c.turns WHERE CONTAINS(t.speaker, @q, true)))")
             parameters.append({"name": "@q", "value": query})
         # Dates are stored as YYYY-MM-DD, so string comparison is date order.
         if date_from:

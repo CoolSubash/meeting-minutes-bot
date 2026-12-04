@@ -59,9 +59,17 @@ def hit(name: str, subject: str) -> None:
 
 
 def check_and_hit(name: str, subject: str) -> None:
-    if is_limited(name, subject):
-        raise PipelineError("Too many attempts. Please wait a few minutes and try again.", 429)
-    hit(name, subject)
+    """Count one attempt, or refuse it, in a single locked step so parallel requests
+    (gunicorn runs several threads) can't all slip under the limit together."""
+    limit, window = LIMITS[name]
+    now = time.monotonic()
+    with _lock:
+        hits = _hits[_key(name, subject)]
+        while hits and now - hits[0] > window:
+            hits.popleft()
+        if len(hits) >= limit:
+            raise PipelineError("Too many attempts. Please wait a few minutes and try again.", 429)
+        hits.append(now)
 
 
 def clear(name: str, subject: str) -> None:
