@@ -193,3 +193,25 @@ def test_delete_account(page, server):
     page.fill("#auth-password", "a-long-password")
     page.click("#auth-submit")
     page.wait_for_selector("#auth-error:not([hidden])")
+
+
+def test_speaker_labels_and_naming(page, server, monkeypatch):
+    from minutes_bot import app as app_module
+    from tests.test_speakers import SEGMENTS, TRANSCRIPT, speaker_turns
+    monkeypatch.setattr(app_module, "transcribe", lambda path, language="en-US": {
+        "transcript": TRANSCRIPT, "language": language, "duration_seconds": 16.0, "confidence": 0.95,
+        "words": [], "turns": speaker_turns(SEGMENTS), "speakers": 2})
+    sign_up(page, server, "speakers@example.com")
+    create_meeting(page, "Launch")
+    assert page.is_visible("#speakers-block")
+    page.click("#transcript-summary")
+    assert page.locator("#transcript .turn").count() == 3
+    assert page.locator("#transcript .turn-who").all_text_contents() == ["Speaker 1", "Speaker 2", "Speaker 1"]
+    assert page.is_visible("#transcript .turn-who")
+    assert page.locator("#items tr:has-text('Speaker 2')").count() == 1
+    page.fill("#speaker-fields input[data-speaker='Speaker 2']", "Jordan")
+    page.click("#speakers-save")
+    page.wait_for_function("document.getElementById('speakers-state').textContent === 'Saved'")
+    assert page.locator("#transcript .turn-who").all_text_contents() == ["Speaker 1", "Jordan", "Speaker 1"]
+    assert page.locator("#items tr:has-text('Jordan')").count() == 1
+    assert page.locator("#items tr:has-text('Speaker 2')").count() == 0

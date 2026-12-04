@@ -202,6 +202,18 @@
             <input id="file" type="file" accept=".wav,.mp3,.webm,.ogg,.m4a,.aac,audio/*" aria-label="Upload audio file">
           </label>
         </div>
+        <label id="live-option" class="switch live-option" hidden>
+          <input id="live-toggle" type="checkbox" checked>
+          <span>Show live captions while recording</span>
+        </label>
+        <section id="live" class="live" aria-label="Live captions" hidden>
+          <div class="live-head">
+            <span id="live-dot" class="live-dot" aria-hidden="true"></span>
+            <strong id="live-state">Live captions</strong>
+            <span class="live-note">A quick preview. The full transcript, with speakers, is made after you stop.</span>
+          </div>
+          <p id="live-text" class="live-text" aria-live="polite"><span id="live-final"></span><span id="live-partial" class="live-partial"></span></p>
+        </section>
         <button id="submit" class="btn btn-primary" type="button" disabled>Create minutes</button>
         <p id="status" role="status"></p>
         <ol id="steps" class="steps" aria-live="polite" hidden>
@@ -271,7 +283,15 @@
         <div class="block-head"><h3><label for="notes">Quick notes</label></h3><span id="notes-state" class="save-state" aria-live="polite"></span></div>
         <textarea id="notes" class="notes" maxlength="5000" placeholder="Anything to remember: follow-ups, links, context. Saved automatically."></textarea>
       </div>
-      <details id="transcript-details"><summary id="transcript-summary">Transcript</summary><div class="detail-body"><p id="transcript"></p></div></details>
+      <div id="speakers-block" class="speakers-block" hidden>
+        <div class="block-head"><h3>Who spoke</h3><span id="speakers-state" class="save-state" aria-live="polite"></span></div>
+        <p class="card-sub m-0">Azure told the voices apart. Give them names and their tasks update too. Use the same name twice to merge two voices.</p>
+        <form id="speakers-form" class="speakers-form">
+          <div id="speaker-fields" class="speaker-fields"></div>
+          <button id="speakers-save" class="btn btn-md" type="submit">Save names</button>
+        </form>
+      </div>
+      <details id="transcript-details"><summary id="transcript-summary">Transcript</summary><div class="detail-body"><div id="transcript"></div></div></details>
       <details><summary>Key phrases</summary><div class="detail-body"><div id="phrases" class="tags"></div></div></details>
       <details><summary>Names, dates, and other entities</summary><div class="detail-body table-wrap"><table><thead><tr><th>Text</th><th>Type</th><th>Confidence</th></tr></thead><tbody id="entities"></tbody></table></div></details>
     </section>

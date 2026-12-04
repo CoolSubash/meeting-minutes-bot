@@ -8,6 +8,7 @@ from .telemetry import init_telemetry
 init_telemetry()
 
 import logging
+import copy
 import os
 import re
 import secrets
@@ -32,7 +33,7 @@ from .features import features_bp
 from .events import log_event, user_ref
 from .exports import dated_items, to_ics, to_markdown
 from .language_service import analyze_text
-from .minutes import build_summary, extract_minutes
+from .minutes import build_summary, extract_minutes, needs_review
 from .pipeline_metrics import (
     emit_pipeline_event,
     emit_pipeline_metrics,
@@ -47,6 +48,7 @@ from .speech_service import (
     prepare_audio,
     synthesize,
     transcribe,
+    speech_token,
 )
 from .storage import MAX_QUERY, get_store
 
@@ -208,6 +210,14 @@ def set_progress(progress_id: str | None, owner_id: str, step: str) -> None:
         _progress[progress_id] = {"owner": owner_id, "step": step, "at": now}
 
 
+@app.get("/speech/token")
+def live_caption_token():
+    """Short-lived token so the browser can show live captions while recording."""
+    user = require_user()
+    security.check_and_hit("speech_token_user", user["id"])
+    return jsonify(speech_token())
+
+
 @app.get("/process/progress/<progress_id>")
 def process_progress(progress_id: str):
     user = require_user()
@@ -247,6 +257,7 @@ def process():
                 span.set_attribute("stt.retried", stt["retry"]["attempted"])
                 span.set_attribute("stt.retry_reason", stt["retry"]["reason"])
                 span.set_attribute("stt.low_confidence_word_count", len(stt["low_confidence_words"]))
+                span.set_attribute("stt.speakers", stt.get("speakers") or 0)
 
             set_progress(progress_id, user["id"], "analyzing")
             with stage("stage.language_analysis", "language", timings) as span:
@@ -256,7 +267,8 @@ def process():
 
             set_progress(progress_id, user["id"], "extracting")
             with stage("stage.minutes_extraction", "extraction", timings) as span:
-                minutes = extract_minutes(stt["transcript"], analysis["entities"], meeting_date)
+                minutes = extract_minutes(stt["transcript"], analysis["entities"], meeting_date,
+                                          stt.get("turns"))
                 span.set_attribute("decision_count", len(minutes["decisions"]))
                 span.set_attribute("action_item_count", len(minutes["action_items"]))
 
@@ -276,6 +288,8 @@ def process():
                 "low_confidence_words": stt["low_confidence_words"],
                 "low_confidence_tokens": stt["low_confidence_tokens"],
                 "retry": stt["retry"],
+                "turns": stt.get("turns") or [],
+                "speakers": stt.get("speakers") or 0,
                 **minutes,
                 "decision_count": len(minutes["decisions"]),
                 "action_item_count": len(minutes["action_items"]),
@@ -390,14 +404,16 @@ def _clean_items(raw, existing: list[dict]) -> list[dict]:
             item_id = next(f"a{n}" for n in range(1, 1000) if f"a{n}" not in known | used)
         used.add(item_id)
         cleaned.append({"id": item_id, "task": task, "owner": owner, "due_date": due,
-                        "needs_review": owner is None or due is None, "done": bool(entry.get("done"))})
+                        "needs_review": needs_review(owner, due), "done": bool(entry.get("done"))})
     return cleaned
 
 
 @app.patch("/meetings/<meeting_id>")
 def update_meeting(meeting_id: str):
-    """Edit the title, quick notes or action items (owner, due date, done) of your meeting."""
-    meeting = require_meeting(meeting_id)
+    """Edit the title, quick notes, action items or speaker names of your meeting.
+
+    Works on a copy, so a request that fails validation half-way changes nothing."""
+    meeting = copy.deepcopy(require_meeting(meeting_id))
     body = request.get_json(silent=True)
     if not isinstance(body, dict) or not body:
         raise PipelineError("Send JSON with title, notes or action_items.", 400)
@@ -418,6 +434,9 @@ def update_meeting(meeting_id: str):
         meeting["action_items"] = _clean_items(body["action_items"], meeting.get("action_items", []))
         meeting["action_item_count"] = len(meeting["action_items"])
         changed.append("action_items")
+    if "speakers" in body:  # after the items, so owners in a combined request are renamed too
+        _rename_speakers(meeting, body["speakers"])
+        changed.append("speakers")
     if not changed:
         raise PipelineError("Nothing to update.", 400)
     meeting["updated_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
@@ -425,6 +444,38 @@ def update_meeting(meeting_id: str):
     log_event("meeting.updated", meeting_id=meeting_id, fields=",".join(changed),
               user=user_ref(current_user_id()))
     return jsonify(public_meeting(meeting))
+
+
+def _rename_speakers(meeting: dict, names) -> None:
+    """Rename voices, e.g. {"Speaker 2": "Maya"}: the transcript turns and every task
+    owned by that voice change together. Giving two voices the same name merges them
+    (Azure sometimes splits one person into two)."""
+    current = {turn["speaker"] for turn in meeting.get("turns", [])}
+    if not isinstance(names, dict) or not names or len(names) > 20:
+        raise PipelineError("Send speakers as {\"Speaker 1\": \"Name\"}.", 400)
+    renames = {}
+    for old, new in names.items():
+        new = " ".join(str(new or "").split())
+        if old not in current and new in current:
+            continue  # already renamed (a retried request)
+        if old not in current:
+            raise PipelineError(f"There is no speaker called {old!r} in this meeting.", 400)
+        if not new or len(new) > 60:
+            raise PipelineError("Speaker names must be 1 to 60 characters.", 400)
+        renames[old] = new
+    merged: list[dict] = []
+    for turn in meeting["turns"]:
+        turn["speaker"] = renames.get(turn["speaker"], turn["speaker"])
+        if merged and merged[-1]["speaker"] == turn["speaker"]:
+            merged[-1]["text"] += " " + turn["text"]
+        else:
+            merged.append(turn)
+    meeting["turns"] = merged
+    meeting["speakers"] = len({turn["speaker"] for turn in merged})
+    for item in meeting.get("action_items", []):
+        if item.get("owner") in renames:
+            item["owner"] = renames[item["owner"]]
+            item["needs_review"] = needs_review(item["owner"], item.get("due_date"))
 
 
 @app.get("/meetings/<meeting_id>")

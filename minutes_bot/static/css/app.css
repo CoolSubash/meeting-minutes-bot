@@ -436,3 +436,30 @@
   .t-left { text-align:left; }
   .chip-mini { display:inline-block; margin:2px 4px 2px 0; padding:1px 8px; border-radius:999px; background:var(--accent-soft); color:var(--accent-dark); font-size:12px; font-weight:600; }
   .chip-mini.bad { background:var(--bad-soft); color:var(--bad); }
+
+  /* Live captions while recording */
+  .live-option { margin-top:14px; color:var(--muted); }
+  .live { margin-top:12px; padding:12px 14px; border:1px solid var(--line); border-radius:12px; background:var(--sunken); }
+  .live-head { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; font-size:13px; }
+  .live-note { color:var(--faint); }
+  .live-dot { width:9px; height:9px; border-radius:50%; background:var(--faint); }
+  .live.on .live-dot { background:var(--bad); animation:pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity:.3; } }
+  .live-text { max-height:150px; margin:8px 0 0; overflow-y:auto; font-size:15px; line-height:1.55; }
+  .live-text:empty::before, #live-final:empty + .live-partial:empty::before { content:"Start talking…"; color:var(--faint); }
+  .live-partial { color:var(--faint); }
+
+  /* Speakers */
+  .speakers-block { display:grid; gap:10px; margin:18px 0 6px; padding:14px 16px; border:1px solid var(--line); border-radius:12px; }
+  .speakers-form { display:flex; flex-wrap:wrap; align-items:flex-end; gap:10px; }
+  .speaker-fields { display:flex; flex-wrap:wrap; gap:10px; }
+  .speaker-fields label { display:grid; gap:4px; font-size:12px; font-weight:700; color:var(--muted); }
+  .speaker-fields input { width:150px; }
+  .turn { margin:0 0 10px; }
+  .turn:last-child { margin-bottom:0; }
+  .turn-who { display:inline-block; margin-right:6px; padding:0 8px; border-radius:999px; font-size:12px; font-weight:700; line-height:20px; background:var(--accent-soft); color:var(--accent-dark); }
+  .turn-who.s2 { background:var(--warn-soft); color:var(--warn); }
+  .turn-who.s3 { background:var(--bad-soft); color:var(--bad); }
+  .turn-who.s4 { background:var(--sunken); color:var(--ink); }
+  .turn-at { margin-right:6px; color:var(--faint); font-size:12px; font-variant-numeric:tabular-nums; }
+  @media (max-width:640px) { .speaker-fields input { width:100%; } .speaker-fields, .speaker-fields label { flex:1 1 100%; } }

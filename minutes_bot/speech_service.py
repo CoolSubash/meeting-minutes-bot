@@ -91,7 +91,12 @@ def enhance_audio(wav_path: str) -> str:
 
 
 def transcribe(wav_path: str, language: str = "en-US") -> dict:
-    """Transcribe a WAV file with continuous recognition in the given locale."""
+    """Transcribe a WAV file in the given locale, labelling who spoke each sentence.
+
+    ConversationTranscriber is continuous recognition plus speaker separation
+    ("diarization"); it works on the free F0 tier and returns the same detailed
+    JSON (confidence, word timings) as SpeechRecognizer.
+    """
     config = _speech_config()
     config.speech_recognition_language = language
     config.output_format = speechsdk.OutputFormat.Detailed
@@ -99,7 +104,7 @@ def transcribe(wav_path: str, language: str = "en-US") -> dict:
 
     try:
         audio = speechsdk.audio.AudioConfig(filename=wav_path)
-        recognizer = speechsdk.SpeechRecognizer(speech_config=config, audio_config=audio)
+        recognizer = speechsdk.transcription.ConversationTranscriber(speech_config=config, audio_config=audio)
     except RuntimeError as exc:
         raise PipelineError("The audio format is not supported.", 415) from exc
 
@@ -111,20 +116,22 @@ def transcribe(wav_path: str, language: str = "en-US") -> dict:
         if event.result.reason == speechsdk.ResultReason.RecognizedSpeech:
             detail = json.loads(event.result.json)
             best = (detail.get("NBest") or [{}])[0]
-            segments.append({"text": event.result.text, "best": best})
+            segments.append({"text": event.result.text, "best": best,
+                             "speaker": getattr(event.result, "speaker_id", None),
+                             "offset": detail.get("Offset", 0), "duration": detail.get("Duration", 0)})
 
     def on_canceled(event) -> None:
         if event.cancellation_details.reason == speechsdk.CancellationReason.Error:
             errors.append(event.cancellation_details.error_details)
         done.set()
 
-    recognizer.recognized.connect(on_recognized)
+    recognizer.transcribed.connect(on_recognized)
     recognizer.canceled.connect(on_canceled)
     recognizer.session_stopped.connect(lambda _event: done.set())
 
-    recognizer.start_continuous_recognition_async().get()
+    recognizer.start_transcribing_async().get()
     finished = done.wait(RECOGNITION_TIMEOUT_SECONDS)
-    recognizer.stop_continuous_recognition_async().get()
+    recognizer.stop_transcribing_async().get()
 
     if not finished:
         raise PipelineError("Transcription timed out.", 504)
@@ -163,13 +170,46 @@ def _build_result(segments: list[dict], language: str = "en-US") -> dict:
                 "duration": round(length, 2),
                 "confidence": word.get("Confidence"),
             })
+    turns = speaker_turns(segments)
     return {
-        "transcript": " ".join(s["text"] for s in segments if s["text"]).strip(),
+        "transcript": " ".join(s["text"].strip() for s in segments if (s.get("text") or "").strip()),
         "language": language,
         "duration_seconds": round(duration, 2),
         "confidence": round(weighted / weight, 3) if weight else 0.0,
         "words": words,
+        "turns": turns,
+        "speakers": len({turn["speaker"] for turn in turns}),
     }
+
+
+def speaker_turns(segments: list[dict]) -> list[dict]:
+    """Group consecutive sentences by the same voice into turns.
+
+    Azure names voices "Guest-1", "Guest-2"... (or "Unknown" when it can't tell yet).
+    They become "Speaker 1", "Speaker 2" in order of first appearance; an unknown voice
+    is joined to the turn before it. `start` is the turn's character offset in the
+    transcript (segments joined by single spaces), so sentences can be traced to a speaker.
+    """
+    names: dict[str, str] = {}
+    turns: list[dict] = []
+    position = 0
+    for segment in segments:
+        text = (segment.get("text") or "").strip()
+        if not text:
+            continue
+        raw = segment.get("speaker")
+        if raw and raw != "Unknown":
+            names.setdefault(raw, f"Speaker {len(names) + 1}")
+        speaker = names.get(raw) if raw else None
+        if speaker is None:
+            speaker = turns[-1]["speaker"] if turns else "Speaker 1"
+        seconds = round(segment.get("offset", 0) / TICKS_PER_SECOND, 1)
+        if turns and turns[-1]["speaker"] == speaker:
+            turns[-1]["text"] += " " + text
+        else:
+            turns.append({"speaker": speaker, "start": position, "at": seconds, "text": text})
+        position += len(text) + 1
+    return turns
 
 
 def synthesize(text: str, voice: str = DEFAULT_VOICE) -> dict:
@@ -188,3 +228,19 @@ def synthesize(text: str, voice: str = DEFAULT_VOICE) -> dict:
         "char_count": len(text),
         "voice": voice,
     }
+
+
+def speech_token() -> dict:
+    """A 10-minute Speech token for live captions in the browser (the key never leaves the server)."""
+    import requests
+
+    key, region = os.environ.get("AZURE_SPEECH_KEY"), os.environ.get("AZURE_SPEECH_REGION")
+    if not key or not region:
+        raise PipelineError("Live captions aren't set up on this server.", 503)
+    try:
+        response = requests.post(f"https://{region}.api.cognitive.microsoft.com/sts/v1.0/issueToken",
+                                 headers={"Ocp-Apim-Subscription-Key": key}, timeout=10)
+        response.raise_for_status()
+    except requests.RequestException as exc:
+        raise PipelineError("Live captions are unavailable right now.", 502) from exc
+    return {"token": response.text, "region": region, "expires_in": 540}

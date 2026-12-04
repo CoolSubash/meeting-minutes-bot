@@ -239,6 +239,7 @@ def me():
         "user": _public_user(user) if user else None,
         "providers": {name: bool(provider_config(name)) for name in PROVIDERS},
         "password_reset": mailer.email_configured(),
+        "live_captions": bool(os.environ.get("AZURE_SPEECH_KEY") and os.environ.get("AZURE_SPEECH_REGION")),
     })
 
 
