@@ -25,7 +25,11 @@ def to_markdown(meeting: dict) -> str:
 
     if meeting.get("notes"):
         lines += ["", "## Notes", "", meeting["notes"]]
-    lines += ["", "## Transcript", "", meeting.get("transcript", ""), ""]
+    lines += ["", "## Transcript", ""]
+    if meeting.get("speakers", 0) > 1:
+        lines += [f"**{turn['speaker']}:** {turn['text']}\n" for turn in meeting["turns"]]
+    else:
+        lines += [meeting.get("transcript", ""), ""]
     return "\n".join(lines)
 
 

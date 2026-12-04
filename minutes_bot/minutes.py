@@ -1,8 +1,8 @@
 """Turn a meeting transcript into decisions and action items.
 
 Everything here is plain Python with no Azure calls, so it can be unit tested
-without credentials. Owners come from the sentence itself ("Sarah will ...")
-because speaker separation is not available on the free Speech tier.
+without credentials. Owners come from the sentence itself ("Sarah will ..."), and for "I will ..."
+from the speaker label of whoever said it ("Speaker 2"), which the user can rename.
 """
 from __future__ import annotations
 
@@ -201,7 +201,27 @@ def _owner(subject: str, start: int, persons: list[dict]) -> str | None:
     return " and ".join(name for name in names if name) or None
 
 
-def _parse_action(sentence: str, offset: int, meeting_date: date, persons: list[dict]) -> dict | None:
+SPEAKER_LABEL = re.compile(r"Speaker \d+")
+
+
+def needs_review(owner: str | None, due_date) -> bool:
+    """A task needs a look if nobody owns it, it has no date, or its owner is still a
+    voice label like "Speaker 2" that hasn't been renamed to a person."""
+    return owner is None or due_date is None or bool(SPEAKER_LABEL.fullmatch(owner))
+
+
+def speaker_at(turns: list[dict], offset: int) -> str | None:
+    """The speaker of the turn that contains this character offset of the transcript."""
+    speaker = None
+    for turn in turns:
+        if turn["start"] > offset:
+            break
+        speaker = turn["speaker"]
+    return speaker
+
+
+def _parse_action(sentence: str, offset: int, meeting_date: date, persons: list[dict],
+                  turns: list[dict] | None = None) -> dict | None:
     match = _ITEM_FOR.search(sentence) or _REQUEST.search(sentence)
     if not match:
         if sentence.endswith("?"):
@@ -222,11 +242,13 @@ def _parse_action(sentence: str, offset: int, meeting_date: date, persons: list[
         return None
     due, _ = find_due_date(sentence, meeting_date)
     owner = _owner(subject, offset + match.start("subject"), persons)
+    if owner is None and subject.lower() == "i" and turns:
+        owner = speaker_at(turns, offset + match.start("subject"))
     return {
         "task": task,
         "owner": owner,
         "due_date": due.isoformat() if due else None,
-        "needs_review": owner is None or due is None,
+        "needs_review": needs_review(owner, due),
     }
 
 
@@ -243,7 +265,8 @@ def _parse_decision(sentence: str) -> dict | None:
     return {"text": _clean_text(rest or sentence)}
 
 
-def extract_minutes(transcript: str, entities: list[dict], meeting_date: date) -> dict:
+def extract_minutes(transcript: str, entities: list[dict], meeting_date: date,
+                    turns: list[dict] | None = None) -> dict:
     """Return {"decisions": [...], "action_items": [...]} for a transcript."""
     persons = [e for e in entities if e.get("category") == "Person"]
     decisions: list[dict] = []
@@ -252,7 +275,7 @@ def extract_minutes(transcript: str, entities: list[dict], meeting_date: date) -
     for offset, sentence in split_sentences(transcript):
         if _HEDGE.search(sentence):
             continue
-        action = _parse_action(sentence, offset, meeting_date, persons)
+        action = _parse_action(sentence, offset, meeting_date, persons, turns)
         decision = _parse_decision(sentence)
         if action and (action["owner"] or not decision):
             action_items.append({"id": f"a{len(action_items) + 1}", **action})

@@ -95,6 +95,7 @@ To turn on automatic deployment after the repository is on GitHub:
 | `DELETE /meetings/{id}` | Delete a meeting |
 | `POST /meetings/{id}/share` | Email the decisions and action items to up to 10 people (`emails`, optional `note`); replies go to you |
 | `POST /process` + `progress_id` → `GET /process/progress/{id}` | The page polls which step is running (transcribing, analyzing, extracting, saving, recap) |
+| `GET /speech/token` | 10-minute Azure Speech token for live captions while recording (the key stays on the server; 30/hour) |
 | `GET /tasks` | Every action item from all your meetings, with the meeting it came from |
 | `PATCH /tasks/{meeting_id}/{item_id}` | Tick a task done or not done (`{"done": true}`) |
 | `POST /account/preferences` | Turn the day-before reminder emails on or off (`{"reminders": false}`) |
@@ -123,6 +124,20 @@ curl -b jar -X POST http://localhost:5001/process \
 ### In the app
 
 Search your history, edit or add action items, tick them done, keep quick notes (autosaved), and use **Add to calendar**: a dialog lists each dated task so you can fix the date first, then add it straight to Google Calendar or Outlook, or download only the confirmed events as `.ics`.
+
+### Speaker labels and live captions
+
+- **Speaker labels.** Transcription uses Azure Speech's `ConversationTranscriber`, which separates voices
+  (diarization) and works on the free F0 tier. The transcript is shown as turns ("Speaker 1", "Speaker 2"),
+  and a task said in the first person ("I will send the report") is owned by whoever said it. Naming a
+  speaker on the meeting page (`PATCH /meetings/{id}` with `{"speakers": {"Speaker 2": "Maya"}}`) renames
+  their turns and tasks; giving two voices the same name merges them.
+- **Live captions.** While recording, the page shows a live preview using the Azure Speech browser SDK,
+  served from `/static/vendor/speech-sdk/` (MIT) so the CSP can stay `script-src 'self'`. The browser
+  gets a short-lived token from `/speech/token`, reuses the recorder's microphone stream, and the CSP's
+  `connect-src` allows only `wss://<region>.stt.speech.microsoft.com`. The saved transcript is still made
+  on the server after you stop. Captions use F0 speech minutes too (about one extra minute per minute
+  recorded); they can be switched off on the page.
 
 ## Observability
 

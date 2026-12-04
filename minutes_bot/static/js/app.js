@@ -423,6 +423,7 @@ function dateProblem() {
 }
 function resetCapture() {
   recordedBlob = null;
+  hideCaptions();
   $("file").value = "";
   $("title").value = "";
   $("file-name").textContent = "Choose or drop a file";
@@ -445,6 +446,7 @@ $("record").addEventListener("click", async () => {
     recorder.ondataavailable = event => chunks.push(event.data);
     recorder.onstop = () => {
       clearInterval(timerId);
+      stopCaptions();
       stream.getTracks().forEach(track => track.stop());
       recordedBlob = new Blob(chunks, { type: recorder.mimeType });
       $("file").value = "";
@@ -457,6 +459,7 @@ $("record").addEventListener("click", async () => {
       refreshSubmit();
     };
     recorder.start();
+    startCaptions(stream);
     setStatus("");
     setDateMode("record");
     $("record").classList.remove("selected");
@@ -477,6 +480,7 @@ $("file").addEventListener("change", () => {
   $("file-tile").classList.toggle("selected", Boolean(file));
   $("file-name").textContent = file ? file.name : "Choose or drop a file";
   if (file) {
+    hideCaptions();
     setDateMode("upload");
     recordedBlob = null;
     $("record").classList.remove("selected");
@@ -613,6 +617,7 @@ function showMeeting(meeting, { scroll = true } = {}) {
   $("notes").value = meeting.notes || "";
   $("notes-state").textContent = meeting.notes ? "Saved" : "";
   renderTranscript(meeting);
+  renderSpeakers(meeting);
   renderQualityNote(meeting);
   fill("phrases", (meeting.key_phrases || []).map(phrase => element("span", "tag", phrase)));
   fill("entities", (meeting.entities || []).map(entity => {
@@ -1134,23 +1139,78 @@ function renderTranscript(meeting) {
   const flagged = new Set(meeting.low_confidence_tokens || []);
   const lowWords = meeting.low_confidence_words || [];
   const confidences = lowWords.map(word => word.confidence);
-  let flagIndex = 0;
-  (meeting.transcript || "").split(/\s+/).forEach((token, index) => {
-    if (index) box.append(" ");
-    if (flagged.has(index)) {
+  let flagIndex = 0, tokenIndex = 0;
+  // Flags are word positions in the whole transcript; turns hold the same words in the same order.
+  const appendWords = (target, text) => text.split(/\s+/).filter(Boolean).forEach((token, index) => {
+    if (index) target.append(" ");
+    if (flagged.has(tokenIndex)) {
       const mark = element("mark", "low-word", token);
       const score = confidences[flagIndex++];
       mark.title = score != null ? `Low confidence: ${Math.round(score * 100)}%` : "Low confidence";
-      box.append(mark);
+      target.append(mark);
     } else {
-      box.append(token);
+      target.append(token);
     }
+    tokenIndex += 1;
   });
+  const turns = meeting.turns || [];
+  if (meeting.speakers > 1) {
+    const order = [...new Set(turns.map(turn => turn.speaker))];
+    turns.forEach(turn => {
+      const line = element("p", "turn");
+      line.append(element("span", `turn-who s${(order.indexOf(turn.speaker) % 4) + 1}`, turn.speaker));
+      if (turn.at != null) line.append(element("span", "turn-at", clock(Math.round(turn.at))));
+      appendWords(line, turn.text);
+      box.append(line);
+    });
+  } else {
+    appendWords(box, meeting.transcript || "");
+  }
   $("transcript-summary").textContent = lowWords.length
     ? `Transcript · ${plural(lowWords.length, "word")} to double-check`
     : "Transcript";
   $("transcript-details").open = lowWords.length > 0;
 }
+/* ---------- speakers: name the voices Azure told apart */
+function renderSpeakers(meeting) {
+  const names = [...new Set((meeting.turns || []).map(turn => turn.speaker))];
+  const ownsTask = name => (meeting.action_items || []).some(item => item.owner === name);
+  // Only worth asking when there are several voices, or a task is owned by "Speaker 1".
+  $("speakers-block").hidden = !(names.length > 1 || names.some(ownsTask));
+  $("speakers-state").textContent = "";
+  fill("speaker-fields", names.map(name => {
+    const label = element("label", "", name);
+    const input = document.createElement("input");
+    input.value = /^Speaker \d+$/.test(name) ? "" : name;
+    input.placeholder = /^Speaker \d+$/.test(name) ? "Their name" : name;
+    input.maxLength = 60;
+    input.dataset.speaker = name;
+    label.append(input);
+    return label;
+  }));
+}
+$("speakers-form").addEventListener("submit", event => {
+  event.preventDefault();
+  const speakers = {};
+  document.querySelectorAll("#speaker-fields input").forEach(input => {
+    const name = input.value.trim().replace(/\s+/g, " ");
+    if (name && name !== input.dataset.speaker) speakers[input.dataset.speaker] = name;
+  });
+  if (!Object.keys(speakers).length) { $("speakers-state").textContent = "Type a name first"; return; }
+  busy($("speakers-save"), "Saving...", async () => {
+    try {
+      const updated = await sendJson(`/meetings/${encodeURIComponent(current.meeting_id)}`, "PATCH", { speakers });
+      current = { ...current, ...updated, summary_audio: current.summary_audio };
+      renderItems();
+      renderTranscript(current);
+      renderSpeakers(current);
+      $("speakers-state").textContent = "Saved";
+      toast("Names saved. Tasks updated too.", { success: true });
+      refreshMeetings();
+    } catch (error) { toast(error.message); }
+  });
+});
+
 function renderQualityNote(meeting) {
   const note = $("quality-note"), retry = meeting.retry;
   const pct = value => `${Math.round(value * 100)}%`;
@@ -1185,8 +1245,10 @@ if (params.get("auth_error")) {
   history.replaceState(null, "", "/");
 }
 api("/auth/me")
-  .then(({ user, providers, password_reset }) => {
+  .then(({ user, providers, password_reset, live_captions }) => {
     emailEnabled = Boolean(password_reset);
+    liveEnabled = Boolean(live_captions);
+    $("live-option").hidden = !liveEnabled;
     $("oauth-google").hidden = !providers.google;
     $("oauth-microsoft").hidden = !providers.microsoft;
     $("oauth").hidden = !(providers.google || providers.microsoft);
@@ -1288,3 +1350,99 @@ $("delete-form").addEventListener("submit", event => {
     } catch (error) { showError("delete-error", error.message); }
   }).then(() => { if (currentUser) paintDeleteButton(); });
 });
+
+/* ---------- live captions while recording (Azure Speech in the browser)
+   The page asks our server for a 10-minute token (the Speech key never reaches the
+   browser), loads the Speech SDK from /static, and feeds it the same microphone stream
+   the recorder uses. It is only a preview: the saved transcript is still made on the
+   server after you stop. If anything fails, recording carries on without captions. */
+let liveEnabled = false, liveSession = null, sdkLoading = null;
+const SDK_BASE = "/static/vendor/speech-sdk/";
+$("live-toggle").checked = localStorage.getItem("live-captions") !== "off";
+$("live-toggle").addEventListener("change", () => {
+  localStorage.setItem("live-captions", $("live-toggle").checked ? "on" : "off");
+  if (!$("live-toggle").checked) { stopCaptions(); hideCaptions(); }
+});
+
+function loadSpeechSdk() {
+  if (window.SpeechSDK) return Promise.resolve(window.SpeechSDK);
+  sdkLoading ||= new Promise((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = `${SDK_BASE}speech-sdk.min.js?v=1.53.0`;
+    script.onload = () => (window.SpeechSDK ? resolve(window.SpeechSDK) : reject(new Error("Speech SDK missing")));
+    script.onerror = () => { sdkLoading = null; reject(new Error("Speech SDK did not load")); };
+    document.head.append(script);
+  });
+  return sdkLoading;
+}
+
+function setCaptionState(text, on) {
+  $("live-state").textContent = text;
+  $("live").classList.toggle("on", Boolean(on));
+}
+function hideCaptions() {
+  $("live").hidden = true;
+  $("live-final").textContent = "";
+  $("live-partial").textContent = "";
+}
+
+async function startCaptions(stream) {
+  stopCaptions();
+  if (!liveEnabled || !$("live-toggle").checked) return;
+  const session = { stopped: false, recognizer: null };
+  liveSession = session;
+  $("live-final").textContent = "";
+  $("live-partial").textContent = "";
+  $("live").hidden = false;
+  setCaptionState("Connecting…", false);
+  try {
+    const [sdk, auth] = await Promise.all([loadSpeechSdk(), api("/speech/token")]);
+    if (session.stopped) return;
+    const config = sdk.SpeechConfig.fromAuthorizationToken(auth.token, auth.region);
+    config.speechRecognitionLanguage = "en-US";
+    // Our CSP (script-src 'self') refuses the SDK's data:/blob: helpers, so use plain
+    // timers and our own copy of its audio worklet instead.
+    config.setProperty(sdk.PropertyId.WebWorkerLoadType, "off");
+    const audio = sdk.AudioConfig.fromStreamInput(stream);
+    audio.setProperty("MICROPHONE-WorkletSourceUrl", `${SDK_BASE}speech-processor.js`);
+    const recognizer = new sdk.SpeechRecognizer(config, audio);
+    session.recognizer = recognizer;
+    const box = $("live-text");
+    recognizer.recognizing = (_sender, event) => {
+      $("live-partial").textContent = event.result.text;
+      box.scrollTop = box.scrollHeight;
+    };
+    recognizer.recognized = (_sender, event) => {
+      if (event.result.reason === sdk.ResultReason.RecognizedSpeech && event.result.text) {
+        $("live-final").append(event.result.text + " ");
+      }
+      $("live-partial").textContent = "";
+      box.scrollTop = box.scrollHeight;
+    };
+    recognizer.canceled = (_sender, event) => {
+      if (event.reason === sdk.CancellationReason.Error && !session.stopped) {
+        setCaptionState("Live captions stopped. Your recording is still going.", false);
+        reportError(`live captions: ${event.errorCode} ${event.errorDetails}`, "captions");
+      }
+    };
+    recognizer.startContinuousRecognitionAsync(
+      () => { if (!session.stopped) setCaptionState("Live captions", true); },
+      error => { setCaptionState("Live captions are unavailable. Your recording is still going.", false); reportError(`live captions: ${error}`, "captions"); });
+  } catch (error) {
+    if (!session.stopped) setCaptionState(`Live captions are unavailable (${error.message}). Your recording is still going.`, false);
+  }
+}
+
+function stopCaptions() {
+  const session = liveSession;
+  liveSession = null;
+  if (!session) return;
+  session.stopped = true;
+  const recognizer = session.recognizer;
+  if ($("live-final").textContent || $("live-partial").textContent) setCaptionState("Live preview", false);
+  else hideCaptions();
+  if (recognizer) {
+    const close = () => { try { recognizer.close(); } catch { /* already closed */ } };
+    recognizer.stopContinuousRecognitionAsync(close, close);
+  }
+}
